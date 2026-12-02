@@ -2,7 +2,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const path=require('node:path');
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
-const root=path.resolve('tmp/editor-integration');
+const root=path.resolve(process.argv.includes('--handoff')?'handoff':'tmp/editor-integration');
 const ballots=new Map();
 let fail=true;
 const codes=['DD-1','DD-2','DD-3','DD-4','DD-5'];
@@ -11,7 +11,7 @@ const codes=['DD-1','DD-2','DD-3','DD-4','DD-5'];
  try{
   async function open(role,judgeId){
    const page=await browser.newPage();
-   page.on('pageerror',e=>console.error(e));
+   page.on('pageerror',e=>pageErrors.push(e.message));
    await page.route('https://editor.test/**',async route=>{
     const url=new URL(route.request().url()),q=url.searchParams,module=q.get('module');
     const send=(data,error=0)=>route.fulfill({json:{error,data}});
@@ -50,11 +50,13 @@ const codes=['DD-1','DD-2','DD-3','DD-4','DD-5'];
    assert.equal(await page.getByText('excluded@example.com').count(),0);
    return page;
   }
+  const pageErrors=[];
   const first=await open('bgk','101');
   assert.equal(await first.getByLabel('Chuyển BGK').count(),0);
   for(const code of codes)await first.evaluate(code=>selectCriterionScore(code,4),code);
   await first.locator('[data-editor-criterion="DD-1"]').click();
   await first.locator('#editor-reason-input').fill('Ghi chú kiểm thử');
+  assert.equal(await first.locator('#editor-storage-status').innerText(),'Có thay đổi chưa lưu vào hệ thống.');
   await first.getByRole('button',{name:'Lưu nháp',exact:true}).click();
   await first.getByText('Đã lưu nháp vào hệ thống.',{exact:true}).waitFor();
   assert.equal(ballots.get('101')[0].status,'2');
@@ -73,6 +75,7 @@ const codes=['DD-1','DD-2','DD-3','DD-4','DD-5'];
   await admin.getByLabel('Chuyển BGK').selectOption('102');
   await admin.getByText('BGK này chưa có điểm cho hồ sơ.',{exact:true}).waitFor();
   assert.equal(await admin.locator('#editor-complete').count(),0);
+  assert.deepEqual(pageErrors,[]);
   console.log('PASS: API list/detail, draft, failed submit retry, server-backed review, judge isolation, admin read-only, and payload types.');
  }finally{await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});

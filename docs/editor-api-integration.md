@@ -1,6 +1,6 @@
 # Tích hợp tool chấm BGK vào Editor
 
-Build từ thư mục gốc bằng `node scripts/build-editor-integration.cjs`. Kết quả nằm ở `tmp/editor-integration/`. Đưa toàn bộ thư mục lên một URL riêng có dấu gạch chéo cuối hoặc mở `index.html`. Giữ nguyên cấu trúc `shared/` và `assets/`.
+Bộ bàn giao nằm ở `handoff/`. Tạo lại từ thư mục gốc bằng `node scripts/build-editor-integration.cjs --handoff`. DEV triển khai toàn bộ thư mục trong Editor trên một URL riêng có dấu gạch chéo cuối. Giữ nguyên cấu trúc `shared/` và `assets/`. Bộ này cần phiên và API của Editor để chạy.
 
 ## Kết nối trên hệ thống
 
@@ -13,4 +13,4 @@ Build từ thư mục gốc bằng `node scripts/build-editor-integration.cjs`. 
 
 ## Kiểm thử
 
-`node verify.cjs` và `node scripts/qa-editor-integration.cjs` (đặt `PLAYWRIGHT_MODULE` nếu cần). QA dùng API mô phỏng trên hostname editor.test. Chạy thử qua phiên Editor thật trên staging trước khi dùng chấm chính thức.
+`node verify.cjs` và `node scripts/qa-editor-integration.cjs --handoff` (đặt `PLAYWRIGHT_MODULE` nếu cần). QA dùng API mô phỏng trên hostname editor.test. Chạy thử qua phiên Editor thật trên staging trước khi dùng chấm chính thức.

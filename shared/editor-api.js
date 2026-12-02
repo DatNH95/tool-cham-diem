@@ -14,6 +14,11 @@ const registrationLabels = __REGISTRATION_LABELS__;
 const apiId = value => /^\d+$/.test(String(value ?? '')) ? String(value) : '';
 const apiText = value => typeof value === 'string' ? value : '';
 
+function getApiStorageStatus(profileId, record) {
+  if (editorApi.dirty.has(profileId)) return 'Có thay đổi chưa lưu vào hệ thống.';
+  return record.status === 'draft' ? 'Đã lưu nháp vào hệ thống.' : '';
+}
+
 async function requestEditorApi(module, params={}, form) {
   const url = new URL(editorApi.endpoint, location.href);
   url.searchParams.set('module', module);
@@ -188,7 +193,7 @@ function saveApiBallot(final){
     record.status=final?'completed':'draft';
     editorApi.dirty.delete(profile.id);
     if(final)apiGoToStep(4);
-    else showToast('Đã lưu nháp vào hệ thống.');
+    else updateEditorSummary();
   });
 }
 saveEditorDraft=()=>saveApiBallot(false);
