@@ -1,6 +1,6 @@
 const fs=require('node:fs');
 const path=require('node:path');
-const out=path.resolve(process.argv.includes('--handoff')?'handoff':'tmp/editor-integration');
+const out=path.resolve(process.argv.includes('--handoff')?'handoff-editor-api':'tmp/editor-integration');
 fs.mkdirSync(path.join(out,'shared'),{recursive:true});
 const html=fs.readFileSync('index.html','utf8')
   .replace(/const BASE_PROFILES = [\s\S]*?const PROFILES_BY_CATEGORY = buildFullProfilesByCategory\(\);/,'const PROFILES_BY_CATEGORY = {};')

@@ -1,6 +1,13 @@
 # Travel Awards 2026 — Công cụ chấm điểm BGK
 
-Bộ HTML/CSS thuần cho Tech tích hợp nằm ở [`hand-off/`](hand-off/index.html), hướng dẫn tại [`docs/handoff.md`](docs/handoff.md). Thư mục này được tự đồng bộ và kiểm tra mỗi lần đẩy GitHub; là template tĩnh, độc lập với bản demo tương tác bên dưới.
+## Chọn bộ bàn giao
+
+| Thư mục | Nội dung | Dùng khi |
+| --- | --- | --- |
+| [`handoff-editor-api/`](handoff-editor-api/) | **HTML/CSS/JavaScript có tích hợp API** | DEV đưa lên Editor. Cần cấu hình phiên đăng nhập và đường dẫn API theo [hướng dẫn tích hợp](docs/editor-api-integration.md). |
+| [`handoff-html-css/`](handoff-html-css/) | **Chỉ HTML/CSS tĩnh** | Xem và đối chiếu giao diện. Tham khảo [hướng dẫn bộ giao diện tĩnh](docs/handoff.md). |
+
+## Chạy bản demo chính
 
 Mở `index.html` bằng Chrome hoặc Edge phiên bản mới. Giữ các thư mục `assets` và `shared` cùng cấp với file HTML.
 

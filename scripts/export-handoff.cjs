@@ -1,7 +1,7 @@
 // Export rendered templates, not the empty JavaScript application shell.
 const fs=require('node:fs'),path=require('node:path'),{pathToFileURL}=require('node:url');
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
-const root=path.resolve(__dirname,'..'),out=path.join(root,'hand-off');
+const root=path.resolve(__dirname,'..'),out=path.join(root,'handoff-html-css');
 const write=(file,text)=>{fs.mkdirSync(path.dirname(path.join(out,file)),{recursive:true});fs.writeFileSync(path.join(out,file),text.replace(/[\t ]+$/gm,'').trimEnd()+'\n');};
 let browser;
 (async()=>{
@@ -87,5 +87,5 @@ let browser;
   await page.evaluate(()=>{const {category,record}=editorCurrent();category.criteria.forEach((c,i)=>{record.scores[c.code]=[4,5,4,3][i];if(record.scores[c.code]===5)record.notes[c.code]='Ví dụ giải trình minh họa cho template; không phải đánh giá hoặc minh chứng đã xác minh.';});record.status='completed';appState.currentStep=4;renderAll();});
   await snapshot(files[3],4);
   write('css/handoff.css',`.handoff-preview-nav{position:relative;margin:20px auto;padding:12px 16px;max-width:1100px;font-size:12px;color:#475569;line-height:2}.handoff-preview-nav a{color:#00719c;text-decoration:underline}.handoff-preview-nav [aria-current=page]{font-weight:700}.editor-criterion-controls a{display:inline-flex;align-items:center}.editor-evaluation .handoff-preview-nav{margin-bottom:80px}.editor-mobile-tabs label{text-align:center;cursor:pointer}.editor-mobile-tabs label:has(:checked){color:#00719c;background:#e8f5f3;font-weight:600}.editor-mobile-tabs label:focus-within{outline:2px solid #00719c;outline-offset:-2px}\n@media(max-width:1023px){body:has([name=handoff-panel][value=dossier]:checked) .judge-columns .judge-dossier{display:block}body:has([name=handoff-panel][value=dossier]:checked) .judge-columns .judge-scoring{display:none}}`);
-  console.log('Exported 4 populated HTML templates + 5 plain CSS files to hand-off/.');
+  console.log('Exported 4 populated HTML templates + 5 plain CSS files to handoff-html-css/.');
 })().catch(e=>{console.error(e);process.exitCode=1;}).finally(async()=>{await browser?.close();});

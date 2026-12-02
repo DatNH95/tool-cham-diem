@@ -19,8 +19,8 @@ Không tự push/deploy chỉ vì sửa code; thực hiện khi người dùng y
 
 ## Bản bàn giao cho Tech
 
-- Mỗi lần yêu cầu đẩy GitHub, tự chạy `node scripts/export-handoff.cjs`, kiểm tra `node scripts/qa-handoff.cjs` và đưa `hand-off/` vào cùng commit với source. Dùng Playwright đã có sẵn, hoặc đặt `PLAYWRIGHT_MODULE` tới module; không cài dependency vào bộ bàn giao.
-- `hand-off/` chỉ chứa `.html` và `.css`: các mẫu giao diện tĩnh đã render đủ nội dung, không script, event handler, runtime, Shadow DOM hay thư mục phụ thuộc. Logo SVG nhúng data URI trong HTML. Hướng dẫn Tech nằm ở `docs/handoff.md` ngoài bộ bàn giao.
+- Mỗi lần yêu cầu đẩy GitHub, tự chạy `node scripts/export-handoff.cjs`, kiểm tra `node scripts/qa-handoff.cjs` và đưa `handoff-html-css/` vào cùng commit với source. Dùng Playwright đã có sẵn, hoặc đặt `PLAYWRIGHT_MODULE` tới module; không cài dependency vào bộ bàn giao.
+- `handoff-html-css/` chỉ chứa `.html` và `.css`: các mẫu giao diện tĩnh đã render đủ nội dung, không script, event handler, runtime, Shadow DOM hay thư mục phụ thuộc. Logo SVG nhúng data URI trong HTML. Hướng dẫn Tech nằm ở `docs/handoff.md` ngoài bộ bàn giao.
 - Theo format Travel Awards: `body.home > header.home-header`, nội dung trong `section#main`, không wrapper `div.home` hoặc `main`; không tự thêm footer vì công cụ hiện không có footer. CSS không có `@layer`; tách `css/font.css`, `css/icons.css`, CSS bố cục và header. Link mẫu nội bộ dùng file HTML tương đối.
 - Các mẫu mô tả 4 bước với hồ sơ Khách sạn đại diện và ví dụ kết quả, không thay thế ứng dụng hoặc backend. Không trình bày nút lưu/gửi của mẫu tĩnh là đã tích hợp. Kiểm tra nội dung, asset, link, desktop/mobile và tab Hồ sơ/Phiếu chấm; lưu báo cáo QA ở docs, screenshot trong tmp.
 

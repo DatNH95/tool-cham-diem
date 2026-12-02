@@ -1,6 +1,6 @@
 # Tích hợp tool chấm BGK vào Editor
 
-Bộ bàn giao nằm ở `handoff/`. Tạo lại từ thư mục gốc bằng `node scripts/build-editor-integration.cjs --handoff`. DEV triển khai toàn bộ thư mục trong Editor trên một URL riêng có dấu gạch chéo cuối. Giữ nguyên cấu trúc `shared/` và `assets/`. Bộ này cần phiên và API của Editor để chạy.
+Bộ bàn giao nằm ở `handoff-editor-api/`. Tạo lại từ thư mục gốc bằng `node scripts/build-editor-integration.cjs --handoff`. DEV triển khai toàn bộ thư mục trong Editor trên một URL riêng có dấu gạch chéo cuối. Giữ nguyên cấu trúc `shared/` và `assets/`. Bộ này cần phiên và API của Editor để chạy.
 
 ## Kết nối trên hệ thống
 
