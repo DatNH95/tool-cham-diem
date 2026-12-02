@@ -60,3 +60,35 @@
 .judge-council-owner label{display:flex;align-items:center;gap:8px;flex-wrap:wrap;color:#64748b}.judge-council-owner select{max-width:100%;padding:5px 8px;border:1px solid #dbe3e8;border-radius:5px;background:#fff;color:#183b4b;font:inherit}
 
 .editor-submitted-judges{font-size:12px;line-height:1.6;margin-top:8px;color:#64748b}.editor-submitted-judges strong{color:#00719c;font-weight:500}
+
+.judge-workspace[data-view="admin"] .judge-columns { margin-top: 14px; }
+.judge-workspace[data-view="admin"] .editor-mobile-tabs { margin-top: 14px; }
+.judge-workspace[data-view="admin"] .editor-mobile-tabs + .judge-columns { margin-bottom: 16px; }
+.judge-council-owner { align-items: center; }
+.judge-council-owner label { min-width: 0; }
+.judge-council-owner select { min-width: 0; min-height: 36px; }
+.editor-admin-ballot > p { padding-bottom: 12px; border-bottom: 1px solid #e2e8f0; }
+.editor-admin-ballot dl > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px 16px;
+  align-items: baseline;
+  padding: 12px 0;
+  border-bottom: 1px solid #e2e8f0;
+}
+.editor-admin-ballot dt { font-weight: 600; overflow-wrap: anywhere; }
+.editor-admin-criterion-score { color: #00719c; font-weight: 600; white-space: nowrap; }
+.editor-admin-criterion-note {
+  grid-column: 1 / -1;
+  color: #475569;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 600px) {
+  .judge-council-owner label {
+    display: grid;
+    grid-template-columns: minmax(80px, auto) minmax(0, 1fr);
+    width: 100%;
+  }
+  .judge-council-owner select { width: 100%; min-height: 44px; }
+}

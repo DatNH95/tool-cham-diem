@@ -157,6 +157,7 @@ getCompletionStats=function(){
 };
 
 submitProfileEvaluation = function () {
+  if(isEditorAdminPreview())return;
   const category = getCategoryById(appState.selectedCategoryId);
   const record = getOrCreateEvaluation(appState.selectedProfileId,category);
   const validation = validateScoringSubmission(category,record);
