@@ -5,7 +5,6 @@
 | Thư mục | Nội dung | Dùng khi |
 | --- | --- | --- |
 | [`handoff-editor-api/`](handoff-editor-api/) | **HTML/CSS/JavaScript có tích hợp API** | DEV đưa lên Editor. Cần cấu hình phiên đăng nhập và đường dẫn API theo [hướng dẫn tích hợp](docs/editor-api-integration.md). |
-| [`handoff-html-css/`](handoff-html-css/) | **Chỉ HTML/CSS tĩnh** | Xem và đối chiếu giao diện. Tham khảo [hướng dẫn bộ giao diện tĩnh](docs/handoff.md). |
 
 ## Chạy bản demo chính
 
