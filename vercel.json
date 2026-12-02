@@ -1,0 +1,5 @@
+{
+  "rewrites": [
+    { "source": "/preview-api", "destination": "/preview-api/index.html" }
+  ]
+}

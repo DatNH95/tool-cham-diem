@@ -749,3 +749,18 @@ body{background-color: rgb(243, 250, 248); background-image: url("data:image/svg
 .judge-council-owner select{max-width: 100%; padding: 5px 8px; border: 1px solid rgb(219, 227, 232); border-radius: 5px; background: rgb(255, 255, 255); color: rgb(24, 59, 75); line-height: inherit;}
 .editor-submitted-judges{line-height: 1.6; margin-top: 8px; color: rgb(100, 116, 139);}
 .editor-submitted-judges strong{color: rgb(0, 113, 156);}
+.judge-workspace[data-view="admin"] .judge-columns{margin-top: 14px;}
+.judge-workspace[data-view="admin"] .editor-mobile-tabs{margin-top: 14px;}
+.judge-workspace[data-view="admin"] .editor-mobile-tabs + .judge-columns{margin-bottom: 16px;}
+.judge-council-owner{align-items: center;}
+.judge-council-owner label{min-width: 0px;}
+.judge-council-owner select{min-width: 0px; min-height: 36px;}
+.editor-admin-ballot > p{padding-bottom: 12px; border-bottom: 1px solid rgb(226, 232, 240);}
+.editor-admin-ballot dl > div{display: grid; grid-template-columns: minmax(0px, 1fr) auto; gap: 6px 16px; align-items: baseline; padding: 12px 0px; border-bottom: 1px solid rgb(226, 232, 240);}
+.editor-admin-ballot dt{overflow-wrap: anywhere;}
+.editor-admin-criterion-score{color: rgb(0, 113, 156); white-space: nowrap;}
+.editor-admin-criterion-note{grid-column: 1 / -1; color: rgb(71, 85, 105); white-space: pre-wrap; overflow-wrap: anywhere;}
+@media (max-width: 600px) {
+.judge-council-owner label{display: grid; grid-template-columns: minmax(80px, auto) minmax(0px, 1fr); width: 100%;}
+.judge-council-owner select{width: 100%; min-height: 44px;}
+}
