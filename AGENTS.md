@@ -20,6 +20,7 @@ Không tự push/deploy chỉ vì sửa code; thực hiện khi người dùng y
 ## Bản bàn giao cho Tech
 
 - Khi đẩy bản bàn giao cho DEV, chạy `node scripts/build-editor-integration.cjs --handoff` và `node scripts/qa-editor-integration.cjs --handoff`. Bộ HTML/CSS/JavaScript tích hợp API nằm ở `handoff-editor-api/`. Cấu hình phiên Editor và API theo `docs/editor-api-integration.md`.
+- Mọi bản bàn giao đã tích hợp API cho DEV phải có template HTML riêng cho từng màn trong `pages/`. Dùng `index.html` làm khung chạy thử, dùng CSS và JavaScript/API chung trong `shared/`, cập nhật các template và phần gắn dữ liệu cùng nhau. Giữ bản demo chính riêng.
 
 ## Mô hình chấm 09.11.2026
 

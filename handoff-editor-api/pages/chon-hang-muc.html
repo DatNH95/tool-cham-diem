@@ -1,0 +1,45 @@
+<div class="max-w-4xl mx-auto bg-white rounded-2xl border border-slate-200/90 shadow-xs p-5 sm:p-7">
+          <div class="mb-5">
+            <h1 class="text-lg sm:text-xl font-bold text-slate-900">Chọn hạng mục giải thưởng cần chấm</h1>
+            <p class="text-xs sm:text-sm text-slate-500 mt-0.5">Chọn 1 hạng mục thuộc nhóm Trụ cột hoặc Tiên phong để xem danh sách hồ sơ đề cử.</p>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <!-- Cột Trái: Trụ cột (6 hạng mục) -->
+            <div>
+              <div class="flex items-center justify-between mb-3">
+                <h2 class="text-sm font-bold text-slate-900 uppercase tracking-wider">Trụ cột</h2>
+                <span class="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-teal-50 text-teal-700 border border-teal-200">
+                  {{coreDone}}/6 hoàn tất
+                </span>
+              </div>
+              <div class="space-y-2">
+                {{coreItems}}
+              </div>
+            </div>
+
+            <!-- Cột Phải: Tiên phong (9 hạng mục) -->
+            <div>
+              <div class="flex items-center justify-between mb-3">
+                <h2 class="text-sm font-bold text-slate-900 uppercase tracking-wider">Tiên phong</h2>
+                <span class="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-teal-50 text-teal-700 border border-teal-200">
+                  {{pioneerDone}}/9 hoàn tất
+                </span>
+              </div>
+              <div class="space-y-2">
+                {{pioneerItems}}
+              </div>
+            </div>
+          </div>
+
+          <!-- Footer bar giống trang khảo sát -->
+          <div class="mt-6 pt-4 border-t border-slate-100 flex items-center justify-between gap-3">
+            <div class="text-xs sm:text-sm text-slate-600">
+              Đang chọn: <strong class="text-slate-900">{{selectedName}}</strong>
+              <span class="text-slate-400 ml-1">({{criteriaCount}} tiêu chí · HĐ {{councilWeight}}%)</span>
+            </div>
+            <button type="button" onclick="proceedFromStep1()" class="px-5 py-2.5 rounded-xl teal-btn-primary text-xs sm:text-sm font-bold">
+              Tiếp tục →
+            </button>
+          </div>
+        </div>

@@ -380,6 +380,7 @@ window.addEventListener('DOMContentLoaded',()=>{
     const judgeId=apiId(session.judgeId);
     const admin=session.canViewJudgeBallots===true && session.role==='admin';
     if(!admin&&(!judgeId||session.role!=='bgk'))throw Error('Tài khoản chưa được cấp quyền chấm BGK.');
+    await loadHandoffPages();
     const categories=await requestEditorApi('getListHangMuc');
     const supported=AWARD_CATEGORIES.filter(c=>typeof categories?.[c.group]?.[c.id]==='string');
     if(!supported.length)throw Error('Không có hạng mục khớp với bộ tiêu chí.');

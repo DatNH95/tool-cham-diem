@@ -4,6 +4,17 @@ Bộ bàn giao nằm ở `handoff-editor-api/`. Tạo lại từ thư mục gố
 
 ## Kết nối trên hệ thống
 
+`index.html` là khung chạy toàn bộ luồng. Khi ghép vào layout Editor, DEV lấy từng template trong `pages/`:
+
+| Template | Màn hình |
+| --- | --- |
+| `chon-hang-muc.html` | Chọn hạng mục |
+| `danh-sach-ho-so.html` | Danh sách hồ sơ |
+| `cham-diem.html` | Đọc hồ sơ và chấm điểm hoặc xem phiếu theo vai trò |
+| `hoan-tat.html` | Kết quả sau khi API xác nhận lưu phiếu |
+
+`shared/page-templates.js` tải các template qua HTTP(S). `shared/page-bindings.js` điền các vị trí `{{tenViTri}}` từ dữ liệu đã xử lý và chọn nội dung theo vai trò. Giữ các class, ID và điểm gắn sự kiện khi thay layout. Các template dùng CSS chung trong `shared/` và luồng gọi API trong `shared/editor-api.js`. Mở trang qua máy chủ cùng origin với Editor để chạy đủ luồng.
+
 - `GET ./session` là giao diện phiên Editor đề xuất, chưa có trong api_travel.md. DEV trả JSON trực tiếp, ví dụ `{"role":"bgk","judgeId":"1631","name":"BGK Travel 1","canViewJudgeBallots":false}` hoặc `{"role":"admin","name":"Admin BTC","canViewJudgeBallots":true}`. Cấp vai trò admin xem phiếu cho các tài khoản BTC đã được duyệt. Khi hết phiên trả 401 hoặc 403. Tool dừng trước khi gọi API nghiệp vụ nếu không xác nhận được phiên.
 - `./api/travel_award.php` là đường dẫn cùng origin để DEV định tuyến tới `https://partner.zapp.vn/api/travel_award.php`. Nếu Editor đã chạy ngay trên origin đó, có thể cấu hình `editorApi.endpoint` thành `/api/travel_award.php` trong `shared/editor-api.js` của gói. Có thể đổi `sessionEndpoint` theo đường dẫn thực của Editor. Không gắn mật khẩu, API key hay ID BGK cố định vào JS.
 - Các API phải kiểm tra phiên và quyền phía server. Với BGK, đối chiếu `bgk_id` từ request với ID thật của phiên trước khi đọc hoặc ghi. Chỉ admin có quyền được xem phiếu người khác. DEV cần áp dụng biện pháp chống CSRF theo cơ chế phiên Editor, giới hạn danh sách vào hồ sơ được phép chấm, lưu đủ bộ tiêu chí trong cùng giao dịch, chống bản ghi trùng và bảo vệ phiếu đã hoàn tất.
