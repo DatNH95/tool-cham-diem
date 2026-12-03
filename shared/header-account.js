@@ -1,8 +1,14 @@
-function setTravelHeaderAccount(name, actionLabel, onAction) {
+function setTravelHeaderAccount(name, actionLabel, onAction, role) {
   const menu=document.getElementById('main')?.shadowRoot?.querySelector('.travel-account');
   if(!menu)return;
   const button=menu.querySelector('.travel-account-action');
   menu.querySelector('.travel-account-name').textContent=name||'Chưa xác định tài khoản';
+  const badge=menu.querySelector('.travel-account-role');
+  if(badge){
+    badge.textContent=role==='admin'?'Admin':role==='bgk'?'BGK':'';
+    badge.dataset.role=role||'';
+    badge.hidden=!badge.textContent;
+  }
   button.hidden=!onAction;
   button.textContent=onAction?actionLabel:'';
   button.onclick=onAction||null;

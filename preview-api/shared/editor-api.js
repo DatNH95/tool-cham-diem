@@ -269,7 +269,10 @@ function updateEditorHeaderAccount(session,name) {
         logout=()=>location.assign(url.href);
     }catch{}
   }
-  setTravelHeaderAccount(name,'Đăng xuất',logout);
+  const role=session.role==='admin'?'admin':editorApi.session.judgeId?'bgk':'';
+  const email=apiText(session.email).trim();
+  const username=role==='admin'&&/^[^\s@]+@[^\s@]+$/.test(email)?email.split('@')[0]:'';
+  setTravelHeaderAccount(username||name,'Đăng xuất',logout,role);
 }
 
 async function loadEditorSession() {
@@ -524,7 +527,11 @@ window.addEventListener('DOMContentLoaded',()=>{
     AWARD_CATEGORIES.splice(0,AWARD_CATEGORIES.length,...supported);
     appState.selectedCategoryId=supported[0].id;
     JUDGE_PANEL_DATA.currentJudgeId=judgeId;
-    const judgeName = apiText(session.name).trim() || (judgeId ? editorApi.judges.find(j => j.id === judgeId)?.name || 'BGK ' + judgeId : admin ? 'Admin Ban tổ chức' : '');
+    const sessionName=apiText(session.name).trim();
+    const rosterName=editorApi.judges.find(j=>j.id===judgeId)?.name;
+    const judgeName=session.role==='admin'
+      ? sessionName||'Admin Ban tổ chức'
+      : rosterName||sessionName||(judgeId?'BGK '+judgeId:'');
     JUDGE_PANEL_DATA.judges=judgeId?[{id:judgeId,name:judgeName}]:[];
     editorApi.session={judgeId,name:judgeName,canViewJudgeBallots:admin};
     updateEditorHeaderAccount(session,judgeName);

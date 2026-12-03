@@ -941,3 +941,12 @@
   padding: 8px; border: 0; border-radius: 6px; background: #eef7f8; color: #005d81; cursor: pointer;
 }
 .travel-account-action[hidden] { display: none; }
+
+.travel-account-identity { display: flex; align-items: center; gap: 8px; }
+.travel-account-name { flex: 1; min-width: 0; }
+.travel-account-role {
+  flex: none; border-radius: 5px; padding: 3px 7px;
+  background: #e8f5f3; color: #005d81; font-size: 11px; font-weight: 700;
+}
+.travel-account-role[data-role="admin"] { background: #fff1d7; color: #805300; }
+.travel-account-role[hidden] { display: none; }

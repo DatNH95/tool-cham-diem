@@ -16,6 +16,7 @@ function setEditorRolePreview(role){
   editorRolePreview.role=role;
   editorRolePreview.viewedJudgeId=null;
   renderAll();
+  renderDemoHeaderAccount();
 }
 function selectEditorPreviewJudge(judgeId){
   if(!isEditorAdminPreview()||!JUDGE_PANEL_DATA.judges.some(j=>j.id===judgeId))return;
@@ -96,10 +97,11 @@ function renderDemoHeaderAccount() {
     return;
   }
   showTool(true);
-  setTravelHeaderAccount(judge?.name,'Đăng xuất',()=>{
+  const admin=isEditorAdminPreview();
+  setTravelHeaderAccount(admin?'Tài khoản BTC':judge?.name,'Đăng xuất',()=>{
     if(!saveState()){showToast('Chưa lưu được phiếu. Vui lòng thử lại.');return;}
     sessionStorage.setItem('vta2026_demo_signed_out','1');
     renderDemoHeaderAccount();
-  });
+  },admin?'admin':'bgk');
 }
 if(typeof document.addEventListener==='function')document.addEventListener('DOMContentLoaded',renderDemoHeaderAccount);
