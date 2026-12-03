@@ -6,12 +6,13 @@ const output='preview-api';
 fs.mkdirSync(path.join(output,'shared'),{recursive:true});
 const html=fs.readFileSync(path.join(input,'index.html'),'utf8')
  .replace('<head>','<head>\n  <base href="/preview-api/">\n  <meta name="robots" content="noindex,nofollow">\n  <meta name="travel-awards-editor-session-endpoint" content="/preview-api/session">')
- .replace(/(href|src)="(shared\/(?:[^"]+\.css|scoring-model\.js)|assets\/[^"]+)"/g,'$1="/$2"')
+ .replace(/(href|src)="(shared\/(?:[^"]+\.css|scoring-model\.js|header-account\.js)|assets\/[^"]+)"/g,'$1="/$2"')
  .replace('<div id="appStepContainer">','<nav aria-label="Vai trò preview" style="padding:10px 14px;background:#fff6db;margin-bottom:14px;border-radius:8px">API mô phỏng · Vai trò: <a href="?role=bgk">BGK</a> · <a href="?role=admin">Admin Ban tổ chức</a></nav><div id="appStepContainer">');
 fs.writeFileSync(path.join(output,'index.html'),html.replace(/^[ \t]+(?=\r?$)/gm,''));
 const mock=fs.readFileSync('scripts/preview-api-mock.js','utf8');
 const adapter=fs.readFileSync(path.join(input,'shared','editor-api.js'),'utf8').replace(/\bawait fetch\(/g,'await previewFetch(')
- .replace('Đã lưu nháp vào hệ thống.','Đã lưu nháp mẫu trong tab này.');
+  .replace('Đã lưu nháp vào hệ thống.','Đã lưu nháp mẫu trong tab này.')
+ .replace("  runEditorRequest(async()=>{\n    const session = await loadEditorSession();", "  if(previewSignedOut){\n    setTravelHeaderAccount('Đã đăng xuất khỏi bản preview');\n    document.getElementById('editor-api-status').textContent='Chọn vai trò ở trên để vào lại.';\n    return;\n  }\n  runEditorRequest(async()=>{\n    const session = await loadEditorSession();");
 fs.writeFileSync(path.join(output,'shared','editor-api.js'),mock+'\n'+adapter);
 const workspace=fs.readFileSync(path.join(input,'shared','editor-workspace.js'),'utf8')
  .replace('Đã lưu phiếu vào hệ thống.','Đã lưu phiếu mẫu trong tab này.');

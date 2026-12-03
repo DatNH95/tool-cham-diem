@@ -918,3 +918,26 @@
 
 :host{display:block;font-family:Inter,Arial,sans-serif;color:#263c53}*{box-sizing:border-box}a{color:inherit;text-decoration:none}img{display:block;max-width:100%;height:auto}p,dl,dd{margin:0}button{font:inherit}.home-header-brand-row{display:flex;align-items:center;gap:2rem}.home-header{position:static}@media(max-width:600px){.home-header-inner{height:auto;min-height:65px;flex-wrap:wrap;gap:0;padding-block:12px}.home-header-brand-row{width:100%;justify-content:space-between;gap:12px}.home-header nav{width:100%;justify-content:center;margin-top:8px;gap:24px}.home-header .button--nomination{min-width:0;width:auto;padding:10px;font-size:12px}}
 .home-header--survey{position:static;border-bottom:1px solid #91d5d8;background:#fff}.home-header--survey .home-header-inner{width:min(calc(100% - 2 * var(--spacing-gutter)),1100px);height:65px;min-height:65px;padding-block:0;flex-wrap:nowrap;gap:0}.home-header--survey .home-header-brand-row{width:140px;height:65px;display:flex;align-items:center;gap:0}.home-header--survey .home-header-logo{display:block;width:140px}.home-header--survey .brand-graphic--logo{display:block;width:140px;height:auto}
+
+/* Account disclosure in the Travel Awards scoring header. */
+.home-header--survey .home-header-inner { display: flex; justify-content: space-between; }
+.travel-account { position: relative; z-index: 20; }
+.travel-account > summary {
+  display: grid; place-items: center; width: 44px; height: 44px;
+  cursor: pointer; list-style: none; border: 1px solid #dbe3e8;
+  border-radius: 50%; color: #00719c; background: #fff;
+}
+.travel-account > summary::-webkit-details-marker { display: none; }
+.travel-account > summary:hover, .travel-account[open] > summary { background: #e8f5f3; }
+.travel-account :focus-visible { outline: 2px solid #00719c; outline-offset: 2px; }
+.travel-account-panel {
+  position: absolute; top: calc(100% + 8px); right: 0; width: min(240px, calc(100vw - 32px));
+  padding: 12px; background: #fff; border: 1px solid #dbe3e8;
+  border-radius: 10px; box-shadow: 0 8px 24px #263c5320;
+}
+.travel-account-name { font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+.travel-account-action {
+  display: block; width: 100%; margin-top: 10px; min-height: 40px; text-align: left;
+  padding: 8px; border: 0; border-radius: 6px; background: #eef7f8; color: #005d81; cursor: pointer;
+}
+.travel-account-action[hidden] { display: none; }

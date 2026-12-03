@@ -77,3 +77,29 @@ function getProfileSubmittedJudgeNames(profile,category){
   }catch{return false;}
  }).map(j=>j.name);
 }
+
+function renderDemoHeaderAccount() {
+  const judge=JUDGE_PANEL_DATA.judges.find(j=>j.id===getEditorJudgeId());
+  const app=document.getElementById('appStepContainer');
+  const progress=document.querySelector('section[aria-label="Tiến trình chấm điểm"]');
+  if(!app||!progress)return;
+  const showTool=visible=>{
+    app.closest('main').hidden=!visible;
+    progress.hidden=!visible;
+  };
+  if(sessionStorage.getItem('vta2026_demo_signed_out')==='1'){
+    showTool(false);
+    setTravelHeaderAccount('Đã đăng xuất khỏi bản demo','Vào lại bản demo',()=>{
+      sessionStorage.removeItem('vta2026_demo_signed_out');
+      renderDemoHeaderAccount();
+    });
+    return;
+  }
+  showTool(true);
+  setTravelHeaderAccount(judge?.name,'Đăng xuất',()=>{
+    if(!saveState()){showToast('Chưa lưu được phiếu. Vui lòng thử lại.');return;}
+    sessionStorage.setItem('vta2026_demo_signed_out','1');
+    renderDemoHeaderAccount();
+  });
+}
+if(typeof document.addEventListener==='function')document.addEventListener('DOMContentLoaded',renderDemoHeaderAccount);

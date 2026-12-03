@@ -46,7 +46,9 @@ function switchEditorDemoJudge(id){
  if(editorStorageState==='error'){JUDGE_PANEL_DATA.currentJudgeId=previous;appState.evaluations=records;showToast('Không thể mở phiếu BGK.');return false;}
  if(appState.currentStep===4)appState.currentStep=2;
  try{sessionStorage.setItem('vta2026_demo_judge',id);}catch{}
- renderAll();return true;
+ renderAll();
+ if(typeof renderDemoHeaderAccount==='function')renderDemoHeaderAccount();
+ return true;
 }
 function createEditorEvaluation() {
   return { editionId:'travel-awards-2026',judgeId:getEditorJudgeId(), modelVersion: JUDGE_MODEL.version, criteriaQuestions: {}, scores: {}, notes: {}, evidenceTiers: {}, evidenceRefs: {}, noEvidence: {}, status: 'unscored' };

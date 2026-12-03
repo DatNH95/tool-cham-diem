@@ -34,6 +34,20 @@ async function readEditorJson(response, endpoint, label) {
   }
 }
 
+function updateEditorHeaderAccount(session,name) {
+  const configured=apiText(session.logoutUrl).trim()||
+    document.querySelector('meta[name="travel-awards-editor-logout-url"]')?.content.trim();
+  let logout;
+  if(configured){
+    try{
+      const url=new URL(configured,location.href);
+      if(url.origin===location.origin&&/^https?:$/.test(url.protocol)&&!url.username&&!url.password)
+        logout=()=>location.assign(url.href);
+    }catch{}
+  }
+  setTravelHeaderAccount(name,'Đăng xuất',logout);
+}
+
 async function loadEditorSession() {
   const embeddedSession = document.getElementById('travel-awards-editor-session');
   if (embeddedSession) {
@@ -281,9 +295,10 @@ window.addEventListener('DOMContentLoaded',()=>{
     AWARD_CATEGORIES.splice(0,AWARD_CATEGORIES.length,...supported);
     appState.selectedCategoryId=supported[0].id;
     JUDGE_PANEL_DATA.currentJudgeId=judgeId;
-    const judgeName = judgeId ? apiText(session.name).trim() || editorApi.judges.find(j => j.id === judgeId)?.name || 'BGK ' + judgeId : '';
+    const judgeName = apiText(session.name).trim() || (judgeId ? editorApi.judges.find(j => j.id === judgeId)?.name || 'BGK ' + judgeId : admin ? 'Admin Ban tổ chức' : '');
     JUDGE_PANEL_DATA.judges=judgeId?[{id:judgeId,name:judgeName}]:[];
     editorApi.session={judgeId,name:judgeName,canViewJudgeBallots:admin};
+    updateEditorHeaderAccount(session,judgeName);
     renderAll();
   });
 });

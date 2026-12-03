@@ -25,6 +25,8 @@ Bộ bàn giao nằm ở `handoff-editor-api/`. Tạo lại bằng `node scripts
 - Tài liệu chưa mô tả trường ảnh/tệp hoặc endpoint riêng lấy tiến độ toàn Hội đồng cho BGK thường. Phiếu cá nhân được đọc theo `bgk_id`. Admin xem phiếu đã lưu theo lựa chọn và quyền do Editor cấp. Thông tin liên hệ cá nhân từ API không đưa vào giao diện.
 - Danh sách Hội đồng và mã người chấm là hai dữ liệu riêng. Editor truyền `judgeId` hoặc `userid` của BGK đang đăng nhập trong JSON phiên. Nếu `getListBGK` lỗi hoặc trả 403, tool vẫn dùng mã đó để đọc phiếu, lưu nháp và hoàn tất. Nếu chưa có mã người chấm, tool báo thiếu cấu hình và không gửi POST.
 
+- Menu **Tài khoản** trong header hiển thị tên từ phiên Editor, ưu tiên tên phiên và dùng danh sách BGK khi phiên chỉ có ID. Để hiện mục **Đăng xuất**, truyền `logoutUrl` trong JSON phiên hoặc khai báo `<meta name="travel-awards-editor-logout-url" content="/duong-dan-dang-xuat">`. Đường dẫn cùng origin phải là điểm vào luồng đăng xuất do Editor quản lý và có thể mở bằng điều hướng trình duyệt. Editor kết thúc phiên và điều hướng sau đăng xuất. Khi thiếu cấu hình, menu chỉ hiện tên tài khoản.
+
 ## Kiểm thử
 
 Đăng nhập BGK trên staging và đối chiếu getListHangMuc, getListHoSo, getDetailHoSo và getMark trong Network với dữ liệu Editor. Dùng hồ sơ thử để kiểm tra chamDiemHoSo khi lưu nháp và hoàn tất. Nếu Editor chưa cung cấp mã BGK, trang vẫn tải hồ sơ và báo rõ khi lưu phiếu. Phản hồi 401/403 do Editor hoặc API quyết định.

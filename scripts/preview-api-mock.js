@@ -11,6 +11,7 @@ const previewEntry={
 };
 const previewJudges=['101','102'].map(userid=>({userid,status:'1',firstname:'BGK',lastname:userid}));
 const previewRole=new URLSearchParams(location.search).get('role')==='admin'?'admin':'bgk';
+const previewSignedOut=new URLSearchParams(location.search).get('signedOut')==='1';
 const previewStorage='travel-awards-preview-api-ballots';
 
 async function previewFetch(resource, options={}){
@@ -19,7 +20,8 @@ async function previewFetch(resource, options={}){
   const ok=data=>Response.json({error:0,data});
   if(url.pathname.endsWith('/session')){
     return Response.json({role:previewRole,judgeId:previewRole==='bgk'?'101':'',
-      name:previewRole==='bgk'?'BGK 101':'Admin BTC',canViewJudgeBallots:previewRole==='admin'});
+      name:previewRole==='bgk'?'BGK 101':'Admin BTC',canViewJudgeBallots:previewRole==='admin',
+      logoutUrl:'/preview-api?signedOut=1'});
   }
   if(!url.pathname.endsWith('/api/travel_award.php'))return new Response(null,{status:404});
   const ballots=JSON.parse(sessionStorage.getItem(previewStorage)||'{}');

@@ -3,6 +3,7 @@
 <head>
   <base href="/preview-api/">
   <meta name="robots" content="noindex,nofollow">
+  <meta name="travel-awards-editor-session-endpoint" content="/preview-api/session">
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Chấm điểm Ban Giám khảo – Travel Awards 2026</title>
@@ -48,7 +49,7 @@
 <body class="min-h-screen flex flex-col">
 
   <!-- HEADER TỐI GIẢN CHUẨN TRANG KHẢO SÁT -->
-  <div id="main"><template shadowrootmode="open"><link rel="stylesheet" href="/shared/travel-awards.css"><div class="home"><header class="home-header home-header--survey"><div class="layout-container home-header-inner"><div class="home-header-brand-row"><a class="home-header-logo" href="#main" onclick="event.preventDefault();goToStep(1);window.scrollTo(0,0)" aria-label="Travel Awards — Về bước 1"><img class="brand-graphic brand-graphic--logo" src="/assets/key-visual/logo.svg" alt="Travel Awards 2026" width="1000" height="350"></a></div></div></header></div></template></div>
+  <div id="main"><template shadowrootmode="open"><link rel="stylesheet" href="/shared/travel-awards.css"><div class="home"><header class="home-header home-header--survey"><div class="layout-container home-header-inner"><div class="home-header-brand-row"><a class="home-header-logo" href="#main" onclick="event.preventDefault();goToStep(1);window.scrollTo(0,0)" aria-label="Travel Awards — Về bước 1"><img class="brand-graphic brand-graphic--logo" src="/assets/key-visual/logo.svg" alt="Travel Awards 2026" width="1000" height="350"></a></div><details class="travel-account"><summary aria-label="Tài khoản" title="Tài khoản"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="8" r="3.25"/><path d="M5 20v-1a7 7 0 0 1 14 0v1" stroke-linecap="round"/></svg></summary><div class="travel-account-panel"><p class="travel-account-name">Tài khoản</p><button type="button" class="travel-account-action" hidden></button></div></details></div></header></div></template></div>
 <section aria-label="Tiến trình chấm điểm" class="border-b border-slate-200 bg-white/95"><div class="max-w-6xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3"><span class="text-sm font-semibold text-teal-700">Chấm điểm Ban Giám khảo</span><div id="stepIndicatorBar" class="flex items-center gap-1 sm:gap-1.5"></div></div></section>
 
   <!-- NỘI DUNG CHÍNH -->
@@ -1269,7 +1270,7 @@
               }">
                 ${isSelected ? '<span class="w-1.5 h-1.5 rounded-full bg-white"></span>' : ''}
               </span>
-              <span class="text-sm font-semibold text-slate-800 truncate">${cat.name}</span>
+              <span class="text-sm font-semibold text-slate-800 truncate">${escapeHtml(cat.name)}</span>
             </div>
             <span class="shrink-0 text-[11px] font-medium px-2 py-0.5 rounded-full ${
               scoredCount > 0 ? 'bg-teal-100 text-teal-800' : 'bg-slate-100 text-slate-500'
@@ -1318,7 +1319,7 @@
           <!-- Footer bar giống trang khảo sát -->
           <div class="mt-6 pt-4 border-t border-slate-100 flex items-center justify-between gap-3">
             <div class="text-xs sm:text-sm text-slate-600">
-              Đang chọn: <strong class="text-slate-900">${selectedCat.name}</strong>
+              Đang chọn: <strong class="text-slate-900">${escapeHtml(selectedCat.name)}</strong>
               <span class="text-slate-400 ml-1">(${selectedCat.criteriaCount} tiêu chí · HĐ ${Math.round(selectedCat.councilWeight * 100)}%)</span>
             </div>
             <button type="button" onclick="proceedFromStep1()" class="px-5 py-2.5 rounded-xl teal-btn-primary text-xs sm:text-sm font-bold">
@@ -1341,7 +1342,7 @@
           <div class="flex items-center justify-between gap-2 pb-4 border-b border-slate-100">
             <div>
               <span class="text-xs font-semibold text-teal-600">${category.groupLabel}</span>
-              <h1 class="text-lg sm:text-xl font-bold text-slate-900">${category.name}</h1>
+              <h1 class="text-lg sm:text-xl font-bold text-slate-900">${escapeHtml(category.name)}</h1>
               <p class="text-xs text-slate-500 mt-0.5">Chọn hồ sơ đề cử bên dưới để xem chi tiết bài dự thi và thực hiện chấm điểm.</p>
             </div>
             <span class="text-xs font-semibold px-3 py-1 rounded-full bg-slate-100 text-slate-700 shrink-0">
@@ -1431,7 +1432,7 @@
         <!-- Thanh điều hướng mỏng phía trên -->
         <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
           <button type="button" onclick="goToStep(2)" class="text-xs sm:text-sm font-semibold text-slate-600 hover:text-teal-700 flex items-center gap-1">
-            <span>‹ Danh sách hồ sơ (${category.name})</span>
+            <span>‹ Danh sách hồ sơ (${escapeHtml(category.name)})</span>
           </button>
 
           <div class="flex items-center gap-1.5">
@@ -1494,7 +1495,7 @@
             <!-- 2. Tiêu đề, Đơn vị & Giới thiệu -->
             <div>
               <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-sky-50 text-sky-700 text-xs font-semibold mb-2">
-                <span>🏆 ${category.name}</span>
+                <span>🏆 ${escapeHtml(category.name)}</span>
               </div>
               <h1 class="text-xl sm:text-2xl font-extrabold text-slate-900">${profile.title}</h1>
               <p class="text-xs sm:text-sm text-slate-500 mt-1">Đơn vị / Cá nhân: <strong class="text-slate-800">${profile.organization}</strong></p>
@@ -1798,7 +1799,7 @@
           <div class="mt-5 p-4 rounded-xl bg-slate-50 border border-slate-200 text-left space-y-2.5">
             <div class="flex items-center justify-between pb-2.5 border-b border-slate-200">
               <div>
-                <div class="text-xs text-slate-500">${category.name}</div>
+                <div class="text-xs text-slate-500">${escapeHtml(category.name)}</div>
                 <div class="text-sm font-bold text-slate-900">${profile.title}</div>
               </div>
               <div class="text-right">
@@ -2011,6 +2012,7 @@
 
 
   </script>
+  <script src="/shared/header-account.js"></script>
   <script src="/shared/scoring-model.js"></script>
   <script src="shared/editor-workspace.js"></script>
   <script src="shared/editor-api.js"></script>

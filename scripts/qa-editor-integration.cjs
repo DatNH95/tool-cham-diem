@@ -12,7 +12,7 @@ const codes=['DD-1','DD-2','DD-3','DD-4','DD-5'];
  try{
   async function open(role,judgeId,mode='embedded'){
    const page=await browser.newPage();
-   const session = {role,judgeId,name:mode==='id-only'?'':'Người chấm '+judgeId,canViewJudgeBallots:role==='admin'};
+   const session = {role,judgeId,name:mode==='id-only'?'':'Người chấm '+judgeId,canViewJudgeBallots:role==='admin',logoutUrl:'/editor/logout'};
    if(mode==='roster-forbidden'){
     session.userid=session.judgeId;
     delete session.judgeId;
@@ -22,6 +22,7 @@ const codes=['DD-1','DD-2','DD-3','DD-4','DD-5'];
    await page.route('https://editor.test/**',async route=>{
     const url=new URL(route.request().url()),q=url.searchParams,module=q.get('module');
     const send=(data,error=0)=>route.fulfill({json:{error,data}});
+    if(url.pathname==='/editor/logout')return route.fulfill({body:'Đã kết thúc phiên',contentType:'text/plain'});
     if(url.pathname==='/editor/current-session'){
      if(mode==='non-json-session')return route.fulfill({body:'#IP:example',contentType:'text/plain'});
      return route.fulfill({json:session});
@@ -144,6 +145,10 @@ const codes=['DD-1','DD-2','DD-3','DD-4','DD-5'];
   await admin.getByLabel('Chuyển BGK').selectOption('102');
   await admin.getByText('BGK này chưa có điểm cho hồ sơ.',{exact:true}).waitFor();
   assert.equal(await admin.locator('#editor-complete').count(),0);
+  await second.locator('.travel-account summary').click();
+  assert.equal(await second.locator('.travel-account-name').innerText(),'BGK 102');
+  await second.getByRole('button',{name:'Đăng xuất',exact:true}).click();
+  await second.waitForURL('https://editor.test/editor/logout');
   assert.deepEqual(pageErrors,[]);
   console.log('PASS: nested Editor route, embedded/configured session, missing session and non-JSON errors, API list/detail, draft, retry, judge isolation, and read-only admin.');
  }finally{await browser.close();}

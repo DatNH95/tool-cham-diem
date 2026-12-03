@@ -16,7 +16,7 @@ if(handoff){
       '  <script src="shared/page-templates.js"></script>\n  <script src="shared/page-bindings.js"></script>\n  <script src="shared/editor-api.js"></script>');
 }
 fs.writeFileSync(path.join(out,'index.html'),html);
-for(const file of ['utilities.css','travel-awards.css','editor-workspace.css','scoring-model.js']){
+for(const file of ['utilities.css','travel-awards.css','editor-workspace.css','scoring-model.js','header-account.js']){
   fs.copyFileSync(path.join('shared',file),path.join(out,'shared',file));
 }
 let adapter=fs.readFileSync('shared/editor-api.js','utf8').replace('__REGISTRATION_LABELS__',fs.readFileSync('data/registration-field-labels.json','utf8').trim());

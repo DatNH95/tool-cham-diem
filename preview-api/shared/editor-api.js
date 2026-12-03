@@ -11,6 +11,7 @@ const previewEntry={
 };
 const previewJudges=['101','102'].map(userid=>({userid,status:'1',firstname:'BGK',lastname:userid}));
 const previewRole=new URLSearchParams(location.search).get('role')==='admin'?'admin':'bgk';
+const previewSignedOut=new URLSearchParams(location.search).get('signedOut')==='1';
 const previewStorage='travel-awards-preview-api-ballots';
 
 async function previewFetch(resource, options={}){
@@ -19,7 +20,8 @@ async function previewFetch(resource, options={}){
   const ok=data=>Response.json({error:0,data});
   if(url.pathname.endsWith('/session')){
     return Response.json({role:previewRole,judgeId:previewRole==='bgk'?'101':'',
-      name:previewRole==='bgk'?'BGK 101':'Admin BTC',canViewJudgeBallots:previewRole==='admin'});
+      name:previewRole==='bgk'?'BGK 101':'Admin BTC',canViewJudgeBallots:previewRole==='admin',
+      logoutUrl:'/preview-api?signedOut=1'});
   }
   if(!url.pathname.endsWith('/api/travel_award.php'))return new Response(null,{status:404});
   const ballots=JSON.parse(sessionStorage.getItem(previewStorage)||'{}');
@@ -51,10 +53,10 @@ async function previewFetch(resource, options={}){
 
 /* Standalone Editor integration. Session endpoint is supplied by the host. */
 const editorApi = {
-  endpoint: './api/travel_award.php',
-  sessionEndpoint: './session',
+  endpoint: '/api/travel_award.php',
   session: null,
   judges: [],
+  rosterError: false,
   viewedJudgeId: '',
   viewedBallot: null,
   dirty: new Set(),
@@ -236,15 +238,72 @@ const registrationLabels = {
 const apiId = value => /^\d+$/.test(String(value ?? '')) ? String(value) : '';
 const apiText = value => typeof value === 'string' ? value : '';
 
+function getApiStorageStatus(profileId, record) {
+  if (!editorApi.session?.judgeId) return 'Editor chưa truyền mã BGK để lưu phiếu.';
+  if (editorApi.dirty.has(profileId)) return 'Có thay đổi chưa lưu vào hệ thống.';
+  return record.status === 'draft' ? 'Đã lưu nháp mẫu trong tab này.' : '';
+}
+
+async function readEditorJson(response, endpoint, label) {
+  const path = endpoint.pathname;
+  if (response.status === 401 || response.status === 403) {
+    throw Error(`${label} (${path}) từ chối truy cập (HTTP ${response.status}). Vui lòng đăng nhập lại hoặc liên hệ DEV.`);
+  }
+  if (!response.ok) throw Error(`${label} (${path}) trả HTTP ${response.status}. Vui lòng liên hệ DEV.`);
+
+  try {
+    return await response.json();
+  } catch {
+    throw Error(`${label} (${path}) không trả JSON hợp lệ. Vui lòng liên hệ DEV kiểm tra đường dẫn và quyền truy cập.`);
+  }
+}
+
+function updateEditorHeaderAccount(session,name) {
+  const configured=apiText(session.logoutUrl).trim()||
+    document.querySelector('meta[name="travel-awards-editor-logout-url"]')?.content.trim();
+  let logout;
+  if(configured){
+    try{
+      const url=new URL(configured,location.href);
+      if(url.origin===location.origin&&/^https?:$/.test(url.protocol)&&!url.username&&!url.password)
+        logout=()=>location.assign(url.href);
+    }catch{}
+  }
+  setTravelHeaderAccount(name,'Đăng xuất',logout);
+}
+
+async function loadEditorSession() {
+  const embeddedSession = document.getElementById('travel-awards-editor-session');
+  if (embeddedSession) {
+    try {
+      return JSON.parse(embeddedSession.textContent);
+    } catch {
+      throw Error('Dữ liệu phiên do Editor cung cấp không phải JSON hợp lệ. Vui lòng liên hệ DEV.');
+    }
+  }
+
+  const endpointConfig = document.querySelector('meta[name="travel-awards-editor-session-endpoint"]');
+  if (!endpointConfig) return {};
+
+  const endpoint = endpointConfig.content.trim();
+  if (!endpoint) throw Error('Đường dẫn API phiên Editor đang để trống. Vui lòng liên hệ DEV.');
+  const url = new URL(endpoint, location.href);
+  if (url.origin !== location.origin) throw Error('Endpoint phiên Editor phải cùng origin với trang chấm điểm.');
+
+  const response = await previewFetch(url, {
+    credentials:'same-origin', cache:'no-store', headers:{Accept:'application/json'},
+    signal:AbortSignal.timeout(15000), redirect:'error'
+  });
+  return readEditorJson(response, url, 'API phiên Editor');
+}
+
 async function requestEditorApi(module, params={}, form) {
   const url = new URL(editorApi.endpoint, location.href);
   url.searchParams.set('module', module);
   for (const [key,value] of Object.entries(params)) url.searchParams.set(key,value);
-  const response = await previewFetch(url, {credentials:'include', cache:'no-store',
-    signal:AbortSignal.timeout(20000), ...(form ? {method:'POST',body:form} : {})});
-  if (!response.ok) throw Error(response.status===401 || response.status===403 ?
-    'Bạn không có quyền hoặc phiên đăng nhập đã hết hạn.' : 'API không phản hồi thành công.');
-  const result = await response.json();
+  const response = await previewFetch(url, {credentials:'same-origin', cache:'no-store', headers:{Accept:'application/json'},
+    signal:AbortSignal.timeout(20000), ...(form ? {method:'POST',body:form,redirect:'error'} : {})});
+  const result = await readEditorJson(response, url, `API ${module}`);
   if (![0,'0'].includes(result?.error)) throw Error('Hệ thống từ chối yêu cầu.');
   return result.data;
 }
@@ -307,11 +366,23 @@ function readApiBallot(rows,category,profileId,judgeId) {
 
 function isEditorAdminPreview(){return editorApi.session?.canViewJudgeBallots===true;}
 function getProfileSubmittedJudgeNames(){return [];}
-function renderJudgePanel(){
+function renderJudgePanel(profile){
   const t=escapeHtml;
-  const name=isEditorAdminPreview()?editorApi.judges.find(j=>j.id===editorApi.viewedJudgeId)?.name:editorApi.session.name;
-  return `<section class="judge-council"><div class="judge-council-heading"><h2>Hội đồng chấm hồ sơ</h2></div>
-    <div class="judge-council-owner"><span>${isEditorAdminPreview()?'Đang xem phiếu của':'Người chấm phiếu này'}</span><strong>${t(name||'Chưa chọn BGK')}</strong>
+  const admin = isEditorAdminPreview();
+  const currentJudgeId = editorApi.session.judgeId;
+  const name = admin ? editorApi.judges.find(j => j.id === editorApi.viewedJudgeId)?.name : editorApi.session.name;
+  const owner = name || (admin ? 'Chưa chọn BGK để xem phiếu' : 'Editor chưa truyền mã BGK đang đăng nhập');
+  const roster = editorApi.judges.map(judge => {
+    const own = !admin && judge.id === currentJudgeId;
+    const initials = judge.name.split(/\s+/).slice(-2).map(part => part[0]).join('').toUpperCase();
+    return `<li class="${own?'is-current-judge':''}"><span class="judge-council-avatar" aria-hidden="true">${t(initials)}</span><div><strong>${t(judge.name)}${own?'<small>Bạn</small>':''}</strong></div></li>`;
+  }).join('');
+  const rosterDetails = roster
+    ? `<details class="judge-council-details" data-workspace-detail="council"><summary>Xem danh sách ${editorApi.judges.length} BGK</summary><ul class="judge-council-roster">${roster}</ul></details>`
+    : `<p class="judge-council-note">${editorApi.rosterError?'Không tải được danh sách BGK từ hệ thống.':'Chưa có BGK đang hoạt động.'}</p>`;
+  return `<section class="judge-council" aria-labelledby="judge-council-title"><div class="judge-council-heading"><div><h2 id="judge-council-title">Hội đồng chấm hồ sơ</h2><p>${t(profile.code)} · Phiếu riêng cho từng BGK</p></div></div>
+    ${rosterDetails}
+    <div class="judge-council-owner"><span>${admin?'Đang xem phiếu của':'Người chấm phiếu này'}</span><strong>${t(owner)}</strong>
     ${isEditorAdminPreview()?'<label>Chuyển BGK <select onchange="selectApiJudge(this.value)"><option value="">Chọn BGK</option>'+editorApi.judges.map(j=>`<option value="${j.id}" ${j.id===editorApi.viewedJudgeId?'selected':''}>${t(j.name)}</option>`).join('')+'</select></label>':''}</div></section>`;
 }
 function renderEditorAdminBallot(category){
@@ -357,8 +428,8 @@ proceedFromStep1=function(){
     const profiles=await requestEditorApi('getListHoSo',{hangmuc_id:category.id});
     if(!Array.isArray(profiles))throw Error('Danh sách hồ sơ không hợp lệ.');
     const mapped=profiles.map(row=>mapEditorProfile(row,category));
-    if(!isEditorAdminPreview()){
-      const judgeId=editorApi.session.judgeId;
+    const judgeId=editorApi.session.judgeId;
+    if(judgeId&&!isEditorAdminPreview()){
       const marks=await requestEditorApi('getMark',{bgk_id:judgeId});
       const ballots=mapped.filter(p=>!editorApi.dirty.has(p.id))
         .map(p=>[p.id,readApiBallot(marks,category,p.id,judgeId)]);
@@ -393,7 +464,11 @@ switchProfileInStep3=openProfileForScoring;
 proceedFromStep2=()=>openProfileForScoring(appState.selectedProfileId);
 
 function saveApiBallot(final){
-  if(!editorApi.session?.judgeId||isEditorAdminPreview()||appState.currentStep!==3)return;
+  if(isEditorAdminPreview()||appState.currentStep!==3)return;
+  if(!editorApi.session?.judgeId){
+    showToast('Editor chưa truyền mã BGK để lưu phiếu.');
+    return;
+  }
   const {profile,category,record}=editorCurrent();
   if(record.status==='completed')return;
   if(final&&!validateScoringSubmission(category,record).isValid)return;
@@ -410,7 +485,7 @@ function saveApiBallot(final){
     record.status=final?'completed':'draft';
     editorApi.dirty.delete(profile.id);
     if(final)apiGoToStep(4);
-    else showToast('Đã lưu nháp mẫu trong tab này.');
+    else updateEditorSummary();
   });
 }
 saveEditorDraft=()=>saveApiBallot(false);
@@ -419,31 +494,40 @@ submitProfileEvaluation=()=>saveApiBallot(true);
 window.addEventListener('DOMContentLoaded',()=>{
   const app=document.getElementById('appStepContainer');
   app.insertAdjacentHTML('beforebegin','<p id="editor-api-status" role="status" aria-live="polite"></p>');
+  if(previewSignedOut){
+    setTravelHeaderAccount('Đã đăng xuất khỏi bản preview');
+    document.getElementById('editor-api-status').textContent='Chọn vai trò ở trên để vào lại.';
+    return;
+  }
   runEditorRequest(async()=>{
-    const response=await previewFetch(editorApi.sessionEndpoint,{credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(15000)});
-    if(!response.ok)throw Error('Không thể xác nhận phiên Editor. Vui lòng đăng nhập hoặc kiểm tra tích hợp.');
-    const session=await response.json();
-    const judgeId=apiId(session.judgeId);
+    const session = await loadEditorSession();
+    if (!session || typeof session !== 'object' || Array.isArray(session)) {
+      throw Error('API phiên Editor không trả thông tin tài khoản hợp lệ.');
+    }
+    const judgeId=apiId(session.judgeId ?? session.userid);
     const admin=session.canViewJudgeBallots===true && session.role==='admin';
-    if(!admin&&(!judgeId||session.role!=='bgk'))throw Error('Tài khoản chưa được cấp quyền chấm BGK.');
     const categories=await requestEditorApi('getListHangMuc');
     const supported=AWARD_CATEGORIES.filter(c=>typeof categories?.[c.group]?.[c.id]==='string');
     if(!supported.length)throw Error('Không có hạng mục khớp với bộ tiêu chí.');
-    if(admin){
+    try {
       const roster=await requestEditorApi('getListBGK');
       if(!Array.isArray(roster))throw Error('Danh sách BGK không hợp lệ.');
       editorApi.judges=roster.filter(j=>apiId(j.userid)&&String(j.status)==='1')
-        .map(j=>({id:apiId(j.userid),name:[apiText(j.firstname),apiText(j.lastname)].filter(Boolean).join(' ')||'BGK '+apiId(j.userid)}));
+        .map(j=>({id:apiId(j.userid),name:[apiText(j.firstname).trim(),apiText(j.lastname).trim()].filter(Boolean).join(' ')||'BGK '+apiId(j.userid)}));
+    } catch {
+      editorApi.rosterError=true;
     }
     for(const c of supported){
       c.registrationLabel=c.name;
-
+      c.name=categories[c.group][c.id];
     }
     AWARD_CATEGORIES.splice(0,AWARD_CATEGORIES.length,...supported);
     appState.selectedCategoryId=supported[0].id;
     JUDGE_PANEL_DATA.currentJudgeId=judgeId;
-    JUDGE_PANEL_DATA.judges=judgeId?[{id:judgeId,name:apiText(session.name)||'BGK '+judgeId}]:[];
-    editorApi.session={judgeId,name:apiText(session.name)||'BGK '+judgeId,canViewJudgeBallots:admin};
+    const judgeName = apiText(session.name).trim() || (judgeId ? editorApi.judges.find(j => j.id === judgeId)?.name || 'BGK ' + judgeId : admin ? 'Admin Ban tổ chức' : '');
+    JUDGE_PANEL_DATA.judges=judgeId?[{id:judgeId,name:judgeName}]:[];
+    editorApi.session={judgeId,name:judgeName,canViewJudgeBallots:admin};
+    updateEditorHeaderAccount(session,judgeName);
     renderAll();
   });
 });
