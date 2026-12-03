@@ -1,0 +1,16 @@
+<section class="judge-workspace" data-view="{{view}}" aria-label="Không gian đánh giá hồ sơ" data-profile="{{profileId}}" data-criterion="{{criterionCode}}">
+    <div class="judge-toolbar"><button type="button" onclick="goToStep(2)" class="judge-back">‹ Danh sách hồ sơ</button><label class="judge-switch">Chuyển hồ sơ<select aria-label="Chuyển hồ sơ trong hạng mục" onchange="switchProfileInStep3(this.value)">{{profileOptions}}</select></label></div>
+    <header class="judge-heading">
+<div><p class="judge-eyebrow">{{profileCode}} · {{categoryName}}</p><h1>{{profileTitle}}</h1><p>{{organization}}</p></div><span id="editor-ballot-status" class="judge-status">{{ballotStatus}}</span></header>
+    <div class="editor-model-bar"><p><strong>Phiếu cá nhân{{registrationStatus}}</strong></p><span>Hội đồng {{councilWeight}}% <i>·</i> Độc giả {{readerWeight}}%</span></div>
+    {{legacyNotice}}
+    {{judgePanel}}
+    {{rules}}
+
+    <div class="editor-mobile-tabs" role="group" aria-label="Chuyển vùng làm việc"><button type="button" aria-pressed="{{scoringTabActive}}" onclick="editorSwitchPanel('scoring')">{{scoringTabTitle}}</button><button type="button" aria-pressed="{{dossierTabActive}}" onclick="editorSwitchPanel('dossier')">Đọc hồ sơ & minh chứng</button></div>
+    <div class="judge-columns" data-mobile-panel="{{mobilePanel}}">
+<section class="judge-dossier judge-panel" aria-labelledby="judge-dossier-title">
+<div class="judge-panel-title"><h2 id="judge-dossier-title">Hồ sơ & minh chứng</h2></div>
+<div class="judge-scroll" data-workspace-scroll="dossier">{{dossier}}</div></section>
+    {{scoringPanel}}</div>
+    {{actionBar}}</section>

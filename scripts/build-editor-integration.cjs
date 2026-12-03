@@ -7,6 +7,7 @@ let html=fs.readFileSync('index.html','utf8')
   .replace(/const BASE_PROFILES = [\s\S]*?const PROFILES_BY_CATEGORY = buildFullProfilesByCategory\(\);/,'const PROFILES_BY_CATEGORY = {};')
   .replace(/window.addEventListener\("DOMContentLoaded", \(\) => \{[\s\S]*?\n    \}\);/,'')
   .replace(/  <script src="shared\/(?:profile-media|registration-data|judge-panel)\.js"><\/script>\r?\n/g,'')
+  .replace(/  <script src="shared\/header-account\.js"><\/script>\r?\n/g,'')
   .replace('</body>','  <script src="shared/editor-api.js"></script>\n</body>')
   .replace(/\$\{(cat|selectedCat|category)\.name\}/g, (_, variable) => '${escapeHtml(' + variable + '.name)}')
   .replace(/[ \t]+(?=\r?$)/gm,'');
@@ -16,10 +17,12 @@ if(handoff){
       '  <script src="shared/page-templates.js"></script>\n  <script src="shared/page-bindings.js"></script>\n  <script src="shared/editor-api.js"></script>');
 }
 fs.writeFileSync(path.join(out,'index.html'),html);
-for(const file of ['utilities.css','travel-awards.css','editor-workspace.css','scoring-model.js','header-account.js']){
+for(const file of ['utilities.css','travel-awards.css','editor-workspace.css','scoring-model.js']){
   fs.copyFileSync(path.join('shared',file),path.join(out,'shared',file));
 }
 let adapter=fs.readFileSync('shared/editor-api.js','utf8').replace('__REGISTRATION_LABELS__',fs.readFileSync('data/registration-field-labels.json','utf8').trim());
+const headerAccount=fs.readFileSync('shared/header-account.js','utf8');
+adapter=headerAccount.trimEnd()+'\n\n'+adapter;
 if(handoff)adapter=adapter.replace("    const categories=await requestEditorApi('getListHangMuc');",
   "    await loadHandoffPages();\n    const categories=await requestEditorApi('getListHangMuc');");
 fs.writeFileSync(path.join(out,'shared/editor-api.js'),adapter);

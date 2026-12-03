@@ -33,7 +33,7 @@ function renderStep1Categories() {
             <span class="shrink-0 text-[11px] font-medium px-2 py-0.5 rounded-full ${
               scoredCount > 0 ? 'bg-teal-100 text-teal-800' : 'bg-slate-100 text-slate-500'
             }">
-              ${scoredCount}/${profiles.length} hồ sơ
+              ${Object.hasOwn(PROFILES_BY_CATEGORY,cat.id)?`${scoredCount}/${profiles.length} hồ sơ`:'Chưa tải được'}
             </span>
           </button>
         `;

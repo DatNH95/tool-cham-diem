@@ -4,6 +4,7 @@ const path=require('node:path');
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
 const handoff=process.argv.includes('--handoff');
 const root=path.resolve(handoff?'handoff-editor-api':'tmp/editor-integration');
+assert(!fs.readFileSync(path.join(root,'index.html'),'utf8').includes('src="shared/header-account.js"'));
 const ballots=new Map();
 let fail=true;
 const codes=['DD-1','DD-2','DD-3','DD-4','DD-5'];
@@ -83,7 +84,10 @@ const codes=['DD-1','DD-2','DD-3','DD-4','DD-5'];
    }
    await page.getByRole('button',{name:/Điểm đến du lịch của năm/}).first().waitFor();
    assert(await page.getByText('Điểm đến du lịch của năm <2026>',{exact:true}).count());
-   if(handoff)await page.getByText('0/1 hoàn tất',{exact:true}).waitFor();
+   if(handoff&&mode==='unconfigured'){
+    await page.getByText('0/1 hoàn tất',{exact:true}).waitFor();
+    await page.getByText('0/1 hồ sơ',{exact:true}).waitFor();
+   }
    await page.evaluate(()=>proceedFromStep1());
    await page.getByRole('button',{name:/Mở phiếu chấm|Xem lại phiếu|Tiếp tục chấm/}).first().click();
    await page.getByText('Mô tả hồ sơ',{exact:true}).waitFor();
@@ -107,7 +111,7 @@ const codes=['DD-1','DD-2','DD-3','DD-4','DD-5'];
    assert.equal(await page.locator('.judge-council-roster li').count(),2);
    assert.equal(await page.getByText('excluded-judge@example.com').count(),0);
    if(mode==='unconfigured'){
-    assert.deepEqual(apiRequests,['getListHangMuc','getListBGK','getListHoSo','getDetailHoSo']);
+    assert.deepEqual(apiRequests,['getListHangMuc','getListBGK','getListHoSo','getListHoSo','getDetailHoSo']);
     await page.getByText('Editor chưa truyền mã BGK đang đăng nhập',{exact:true}).waitFor();
     await page.getByRole('button',{name:'Lưu nháp',exact:true}).click();
     await page.locator('#toastMessage').getByText('Editor chưa truyền mã BGK để lưu phiếu.',{exact:true}).waitFor();

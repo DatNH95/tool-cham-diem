@@ -201,12 +201,39 @@ renderAll=function(){if(editorApi.session)apiRender();};
 const apiGoToStep=goToStep;
 const apiOpenProfile=openProfileForScoring;
 goToStep=function(step){if(!editorApi.busy)apiGoToStep(step);};
+
+async function loadApiCategoryProfiles(category) {
+  const rows = await requestEditorApi('getListHoSo', {hangmuc_id:category.id});
+  if (!Array.isArray(rows)) throw Error('Danh sách hồ sơ không hợp lệ.');
+  return rows.map(row => mapEditorProfile(row,category));
+}
+
+async function loadApiCategoryCounts(categories, judgeId) {
+  for (let i = 0; i < categories.length; i += 4) {
+    await Promise.all(categories.slice(i,i+4).map(async category => {
+      try {
+        PROFILES_BY_CATEGORY[category.id] = await loadApiCategoryProfiles(category);
+      } catch {
+        // An absent list is unknown. Selecting this category retries the request.
+      }
+    }));
+  }
+  if (!judgeId) return;
+  try {
+    const marks = await requestEditorApi('getMark',{bgk_id:judgeId});
+    for (const category of categories) {
+      for (const profile of PROFILES_BY_CATEGORY[category.id] || []) {
+        appState.evaluations[profile.id] = readApiBallot(marks,category,profile.id,judgeId);
+      }
+    }
+  } catch {
+    // Opening the category retries loading the judge's ballots.
+  }
+}
 proceedFromStep1=function(){
   return runEditorRequest(async()=>{
     const category=getCategoryById(appState.selectedCategoryId);
-    const profiles=await requestEditorApi('getListHoSo',{hangmuc_id:category.id});
-    if(!Array.isArray(profiles))throw Error('Danh sách hồ sơ không hợp lệ.');
-    const mapped=profiles.map(row=>mapEditorProfile(row,category));
+    const mapped=await loadApiCategoryProfiles(category);
     const judgeId=editorApi.session.judgeId;
     if(judgeId&&!isEditorAdminPreview()){
       const marks=await requestEditorApi('getMark',{bgk_id:judgeId});
@@ -305,6 +332,7 @@ window.addEventListener('DOMContentLoaded',()=>{
       : rosterName||sessionName||(judgeId?'BGK '+judgeId:'');
     JUDGE_PANEL_DATA.judges=judgeId?[{id:judgeId,name:judgeName}]:[];
     editorApi.session={judgeId,name:judgeName,canViewJudgeBallots:admin};
+    await loadApiCategoryCounts(supported,admin?'':judgeId);
     updateEditorHeaderAccount(session,judgeName);
     renderAll();
   });

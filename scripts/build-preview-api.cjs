@@ -1,9 +1,19 @@
 const fs=require('node:fs');
 const path=require('node:path');
+process.argv.push('--handoff');
 require('./build-editor-integration.cjs');
-const input='tmp/editor-integration';
+const input='handoff-editor-api';
 const output='preview-api';
 fs.mkdirSync(path.join(output,'shared'),{recursive:true});
+fs.mkdirSync(path.join(output,'pages'),{recursive:true});
+for(const file of fs.readdirSync(path.join(input,'pages'))){
+  const markup=fs.readFileSync(path.join(input,'pages',file),'utf8')
+    .replace('Đã lưu phiếu vào hệ thống.','Đã lưu phiếu mẫu trong tab này.');
+  fs.writeFileSync(path.join(output,'pages',file),markup);
+}
+for(const file of ['page-templates.js','page-bindings.js']){
+  fs.copyFileSync(path.join(input,'shared',file),path.join(output,'shared',file));
+}
 const html=fs.readFileSync(path.join(input,'index.html'),'utf8')
  .replace('<head>','<head>\n  <base href="/preview-api/">\n  <meta name="robots" content="noindex,nofollow">\n  <meta name="travel-awards-editor-session-endpoint" content="/preview-api/session">')
  .replace(/(href|src)="(shared\/(?:[^"]+\.css|scoring-model\.js|header-account\.js)|assets\/[^"]+)"/g,'$1="/$2"')
