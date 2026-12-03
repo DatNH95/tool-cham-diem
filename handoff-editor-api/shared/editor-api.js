@@ -446,9 +446,6 @@ window.addEventListener('DOMContentLoaded',()=>{
     JUDGE_PANEL_DATA.currentJudgeId=judgeId;
     JUDGE_PANEL_DATA.judges=judgeId?[{id:judgeId,name:apiText(session.name)||'BGK '+judgeId}]:[];
     editorApi.session={judgeId,name:apiText(session.name)||'BGK '+judgeId,canViewJudgeBallots:admin};
-    if (editorApi.demo) {
-      app.insertAdjacentHTML('beforebegin', '<p class="mb-4 rounded-lg bg-amber-50 p-3 text-sm text-slate-800" id="editor-demo-banner">Đang xem dữ liệu mẫu. Điểm và nhận xét chỉ lưu trong phiên trang này.</p>');
-    }
     renderAll();
   });
 });

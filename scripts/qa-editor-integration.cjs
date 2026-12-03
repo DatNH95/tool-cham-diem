@@ -62,8 +62,8 @@ const codes=['DD-1','DD-2','DD-3','DD-4','DD-5'];
    });
    await page.goto('https://editor.test/travel-awards/index');
    if(handoff&&mode==='unconfigured'){
-    await page.locator('#editor-demo-banner').waitFor();
     await page.getByRole('button',{name:/Điểm đến du lịch của năm/}).first().click();
+    assert.equal(await page.locator('#editor-demo-banner').count(),0);
     await page.getByRole('button',{name:/Tiếp tục/}).click();
     await page.getByRole('button',{name:/Mở phiếu chấm/}).click();
     await page.getByText('Đơn vị minh họa Travel Awards').first().waitFor();

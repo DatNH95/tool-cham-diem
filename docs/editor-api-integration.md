@@ -25,7 +25,7 @@ Bộ bàn giao nằm ở `handoff-editor-api/`. Tạo lại bằng `node scripts
 
 ## Kiểm thử
 
-Khi chưa cấu hình phiên, kiểm tra banner “Đang xem dữ liệu mẫu”, mở một hồ sơ và thử lưu nháp, hoàn tất. Nếu endpoint phiên đã cấu hình trả lỗi, tool dừng và báo lỗi endpoint. Khi triển khai chấm chính thức, gỡ thẻ tải `shared/editor-demo.js` khỏi `index.html` để luôn yêu cầu cấu hình phiên.
+Khi chưa cấu hình phiên, mở một hồ sơ mẫu và thử lưu nháp, hoàn tất. Nếu endpoint phiên đã cấu hình trả lỗi, tool dừng và báo lỗi endpoint. Khi triển khai chấm chính thức, gỡ thẻ tải `shared/editor-demo.js` khỏi `index.html` để luôn yêu cầu cấu hình phiên.
 
 Nếu Network trả HTTP 200 nhưng phần Response hiển thị văn bản như `#IP:…` hoặc HTML, request vẫn chưa nhận JSON. Kiểm tra URL request, endpoint phiên đang cấu hình và chính sách truy cập của lớp trung gian. `/travel-awards/session` là đường dẫn giả định của bản cũ; gói mới chỉ gọi endpoint phiên đã cấu hình. Thông báo lỗi ghi tên và đường dẫn endpoint để đối chiếu, không hiển thị nội dung response.
 
