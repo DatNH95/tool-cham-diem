@@ -5,7 +5,7 @@ const input='tmp/editor-integration';
 const output='preview-api';
 fs.mkdirSync(path.join(output,'shared'),{recursive:true});
 const html=fs.readFileSync(path.join(input,'index.html'),'utf8')
- .replace('<head>','<head>\n  <base href="/preview-api/">\n  <meta name="robots" content="noindex,nofollow">')
+ .replace('<head>','<head>\n  <base href="/preview-api/">\n  <meta name="robots" content="noindex,nofollow">\n  <meta name="travel-awards-editor-session-endpoint" content="/preview-api/session">')
  .replace(/(href|src)="(shared\/(?:[^"]+\.css|scoring-model\.js)|assets\/[^"]+)"/g,'$1="/$2"')
  .replace('<div id="appStepContainer">','<nav aria-label="Vai trò preview" style="padding:10px 14px;background:#fff6db;margin-bottom:14px;border-radius:8px">API mô phỏng · Vai trò: <a href="?role=bgk">BGK</a> · <a href="?role=admin">Admin Ban tổ chức</a></nav><div id="appStepContainer">');
 fs.writeFileSync(path.join(output,'index.html'),html.replace(/^[ \t]+(?=\r?$)/gm,''));

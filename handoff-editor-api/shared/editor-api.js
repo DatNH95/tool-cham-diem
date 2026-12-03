@@ -1,7 +1,6 @@
 /* Standalone Editor integration. Session endpoint is supplied by the host. */
 const editorApi = {
-  endpoint: './api/travel_award.php',
-  sessionEndpoint: './session',
+  endpoint: '/api/travel_award.php',
   session: null,
   judges: [],
   viewedJudgeId: '',
@@ -190,15 +189,50 @@ function getApiStorageStatus(profileId, record) {
   return record.status === 'draft' ? 'Đã lưu nháp vào hệ thống.' : '';
 }
 
+async function readEditorJson(response, endpoint, label) {
+  const path = endpoint.pathname;
+  if (response.status === 401 || response.status === 403) {
+    throw Error(`${label} (${path}) từ chối truy cập (HTTP ${response.status}). Vui lòng đăng nhập lại hoặc liên hệ DEV.`);
+  }
+  if (!response.ok) throw Error(`${label} (${path}) trả HTTP ${response.status}. Vui lòng liên hệ DEV.`);
+
+  try {
+    return await response.json();
+  } catch {
+    throw Error(`${label} (${path}) không trả JSON hợp lệ. Vui lòng liên hệ DEV kiểm tra đường dẫn và quyền truy cập.`);
+  }
+}
+
+async function loadEditorSession() {
+  const embeddedSession = document.getElementById('travel-awards-editor-session');
+  if (embeddedSession) {
+    try {
+      return JSON.parse(embeddedSession.textContent);
+    } catch {
+      throw Error('Dữ liệu phiên do Editor cung cấp không phải JSON hợp lệ. Vui lòng liên hệ DEV.');
+    }
+  }
+
+  const endpoint = document.querySelector('meta[name="travel-awards-editor-session-endpoint"]')?.content.trim();
+  if (!endpoint) throw Error('Editor chưa cấu hình thông tin phiên đăng nhập cho công cụ chấm điểm. Vui lòng liên hệ DEV.');
+
+  const url = new URL(endpoint, location.href);
+  if (url.origin !== location.origin) throw Error('Endpoint phiên Editor phải cùng origin với trang chấm điểm.');
+
+  const response = await fetch(url, {
+    credentials:'same-origin', cache:'no-store', headers:{Accept:'application/json'},
+    signal:AbortSignal.timeout(15000), redirect:'error'
+  });
+  return readEditorJson(response, url, 'API phiên Editor');
+}
+
 async function requestEditorApi(module, params={}, form) {
   const url = new URL(editorApi.endpoint, location.href);
   url.searchParams.set('module', module);
   for (const [key,value] of Object.entries(params)) url.searchParams.set(key,value);
-  const response = await fetch(url, {credentials:'include', cache:'no-store',
+  const response = await fetch(url, {credentials:'include', cache:'no-store', headers:{Accept:'application/json'},
     signal:AbortSignal.timeout(20000), ...(form ? {method:'POST',body:form} : {})});
-  if (!response.ok) throw Error(response.status===401 || response.status===403 ?
-    'Bạn không có quyền hoặc phiên đăng nhập đã hết hạn.' : 'API không phản hồi thành công.');
-  const result = await response.json();
+  const result = await readEditorJson(response, url, `API ${module}`);
   if (![0,'0'].includes(result?.error)) throw Error('Hệ thống từ chối yêu cầu.');
   return result.data;
 }
@@ -374,9 +408,10 @@ window.addEventListener('DOMContentLoaded',()=>{
   const app=document.getElementById('appStepContainer');
   app.insertAdjacentHTML('beforebegin','<p id="editor-api-status" role="status" aria-live="polite"></p>');
   runEditorRequest(async()=>{
-    const response=await fetch(editorApi.sessionEndpoint,{credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(15000)});
-    if(!response.ok)throw Error('Không thể xác nhận phiên Editor. Vui lòng đăng nhập hoặc kiểm tra tích hợp.');
-    const session=await response.json();
+    const session = await loadEditorSession();
+    if (!session || typeof session !== 'object' || Array.isArray(session)) {
+      throw Error('API phiên Editor không trả thông tin tài khoản hợp lệ.');
+    }
     const judgeId=apiId(session.judgeId);
     const admin=session.canViewJudgeBallots===true && session.role==='admin';
     if(!admin&&(!judgeId||session.role!=='bgk'))throw Error('Tài khoản chưa được cấp quyền chấm BGK.');
