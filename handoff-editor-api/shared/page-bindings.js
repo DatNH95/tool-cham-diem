@@ -28,7 +28,7 @@ function renderStep1Categories() {
               }">
                 ${isSelected ? '<span class="w-1.5 h-1.5 rounded-full bg-white"></span>' : ''}
               </span>
-              <span class="text-sm font-semibold text-slate-800 truncate">${cat.name}</span>
+              <span class="text-sm font-semibold text-slate-800 truncate">${escapeHtml(cat.name)}</span>
             </div>
             <span class="shrink-0 text-[11px] font-medium px-2 py-0.5 rounded-full ${
               scoredCount > 0 ? 'bg-teal-100 text-teal-800' : 'bg-slate-100 text-slate-500'
@@ -41,10 +41,12 @@ function renderStep1Categories() {
 
       return renderHandoffPage('chon-hang-muc', {
     coreDone: stats.truCotDone,
+    coreTotal: truCotCats.length,
     coreItems: truCotCats.map(renderItem).join(""),
     pioneerDone: stats.tienPhongDone,
+    pioneerTotal: tienPhongCats.length,
     pioneerItems: tienPhongCats.map(renderItem).join(""),
-    selectedName: selectedCat.name,
+    selectedName: escapeHtml(selectedCat.name),
     criteriaCount: selectedCat.criteriaCount,
     councilWeight: Math.round(selectedCat.councilWeight * 100)
   });
@@ -102,7 +104,6 @@ renderStep4Completed=function(){
   return renderHandoffPage('hoan-tat', {
     categoryName: t(category.name),
     profileTitle: t(profile.title),
-    saveNotice: editorApi.demo ? 'Đã hoàn tất phiếu mẫu trong phiên trang này.' : 'Đã lưu phiếu vào hệ thống.',
     score: score.score100.toFixed(1),
     sum: score.sum,
     maximum: score.maxScore,

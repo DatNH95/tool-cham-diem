@@ -13,7 +13,7 @@ const codes=['DD-1','DD-2','DD-3','DD-4','DD-5'];
   async function open(role,judgeId,mode='embedded'){
    const page=await browser.newPage();
    const session = {role,judgeId,name:'Người chấm '+judgeId,canViewJudgeBallots:role==='admin'};
-   let apiRequests=0;
+   const apiRequests=[];
    page.on('pageerror',e=>pageErrors.push(e.message));
    await page.route('https://editor.test/**',async route=>{
     const url=new URL(route.request().url()),q=url.searchParams,module=q.get('module');
@@ -24,10 +24,10 @@ const codes=['DD-1','DD-2','DD-3','DD-4','DD-5'];
     }
     if(module){
      assert.equal(url.pathname,'/api/travel_award.php');
-     apiRequests++;
+     apiRequests.push(module);
     }
     if(module==='getListHangMuc'&&mode==='non-json-api')return route.fulfill({body:'#IP:example',contentType:'text/plain'});
-    if(module==='getListHangMuc')return send({'tru-cot':{'tru-cot-1':'Điểm đến du lịch của năm'}});
+    if(module==='getListHangMuc')return send({'tru-cot':{'tru-cot-1':'Điểm đến du lịch của năm <2026>'}});
     if(module==='getListBGK')return send(['101','102'].map(userid=>({userid,status:'1',firstname:'BGK',lastname:userid})));
     if(module==='getListHoSo'||module==='getDetailHoSo'){
      const row={id:'1357',category_code:'tru-cot-1',nomination_name:'Hồ sơ kiểm thử'};
@@ -60,39 +60,32 @@ const codes=['DD-1','DD-2','DD-3','DD-4','DD-5'];
     if(!fs.existsSync(file))return route.fulfill({status:404});
     return route.fulfill({path:file});
    });
-   await page.goto('https://editor.test/travel-awards/index');
-   if(handoff&&mode==='unconfigured'){
-    await page.getByRole('button',{name:/Điểm đến du lịch của năm/}).first().click();
-    assert.equal(await page.locator('#editor-demo-banner').count(),0);
-    await page.getByRole('button',{name:/Tiếp tục/}).click();
-    await page.getByRole('button',{name:/Mở phiếu chấm/}).click();
-    await page.getByText('Đơn vị minh họa Travel Awards').first().waitFor();
-    for(const code of codes)await page.evaluate(code=>selectCriterionScore(code,4),code);
-    await page.getByRole('button',{name:'Lưu nháp',exact:true}).click();
-    await page.getByText('Đã lưu nháp mẫu trong phiên trang này.',{exact:true}).waitFor();
-    await page.locator('#editor-complete').click();
-    await page.getByText('Đã hoàn tất phiếu mẫu trong phiên trang này.',{exact:true}).waitFor();
-    assert.equal(apiRequests,0,'Dữ liệu mẫu không gọi API chấm điểm');
-    await page.close();
-    return;
-   }
+   await page.goto('https://editor.test/travel-awards/index'+(mode==='unconfigured'?'?demo=1':''));
    const startupErrors={
-    'unconfigured':'Editor chưa cấu hình thông tin phiên đăng nhập',
     'non-json-session':'API phiên Editor (/editor/current-session) không trả JSON hợp lệ',
     'non-json-api':'API getListHangMuc (/api/travel_award.php) không trả JSON hợp lệ'
    };
    if(startupErrors[mode]){
     await page.locator('#editor-api-status').getByText(startupErrors[mode],{exact:false}).waitFor();
-    assert.equal(apiRequests,mode==='non-json-api'?1:0);
+    assert.deepEqual(apiRequests,mode==='non-json-api'?['getListHangMuc']:[]);
     assert.equal(await page.getByText('#IP:example',{exact:false}).count(),0);
     await page.close();
     return;
    }
    await page.getByRole('button',{name:/Điểm đến du lịch của năm/}).first().waitFor();
+   assert(await page.getByText('Điểm đến du lịch của năm <2026>',{exact:true}).count());
+   if(handoff)await page.getByText('0/1 hoàn tất',{exact:true}).waitFor();
    await page.evaluate(()=>proceedFromStep1());
    await page.getByRole('button',{name:/Mở phiếu chấm|Xem lại phiếu|Tiếp tục chấm/}).first().click();
    await page.getByText('Mô tả hồ sơ',{exact:true}).waitFor();
    assert.equal(await page.getByText('excluded@example.com').count(),0);
+   if(mode==='unconfigured'){
+    assert.deepEqual(apiRequests,['getListHangMuc','getListHoSo','getDetailHoSo']);
+    await page.getByRole('button',{name:'Lưu nháp',exact:true}).click();
+    await page.locator('#toastMessage').getByText('Editor chưa truyền mã BGK để lưu phiếu.',{exact:true}).waitFor();
+    assert(!apiRequests.includes('chamDiemHoSo'));
+    await page.close();
+   }
    return page;
   }
   const pageErrors=[];
