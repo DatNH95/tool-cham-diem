@@ -102,6 +102,7 @@ renderStep4Completed=function(){
   return renderHandoffPage('hoan-tat', {
     categoryName: t(category.name),
     profileTitle: t(profile.title),
+    saveNotice: editorApi.demo ? 'Đã hoàn tất phiếu mẫu trong phiên trang này.' : 'Đã lưu phiếu vào hệ thống.',
     score: score.score100.toFixed(1),
     sum: score.sum,
     maximum: score.maxScore,

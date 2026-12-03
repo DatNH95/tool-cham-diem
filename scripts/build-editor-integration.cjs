@@ -12,7 +12,7 @@ let html=fs.readFileSync('index.html','utf8')
 if(handoff){
   html=html.replace(/    \/\/ 5\. BƯỚC 01:[\s\S]*?(?=    \/\/ 9\. CÁC HÀM XỬ LÝ)/,'')
     .replace('  <script src="shared/editor-api.js"></script>',
-      '  <script src="shared/page-templates.js"></script>\n  <script src="shared/page-bindings.js"></script>\n  <script src="shared/editor-api.js"></script>');
+      '  <script src="shared/page-templates.js"></script>\n  <script src="shared/page-bindings.js"></script>\n  <script src="shared/editor-demo.js"></script>\n  <script src="shared/editor-api.js"></script>');
 }
 fs.writeFileSync(path.join(out,'index.html'),html);
 for(const file of ['utilities.css','travel-awards.css','editor-workspace.css','scoring-model.js']){

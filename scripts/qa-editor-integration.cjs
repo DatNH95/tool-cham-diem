@@ -2,7 +2,8 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const path=require('node:path');
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
-const root=path.resolve(process.argv.includes('--handoff')?'handoff-editor-api':'tmp/editor-integration');
+const handoff=process.argv.includes('--handoff');
+const root=path.resolve(handoff?'handoff-editor-api':'tmp/editor-integration');
 const ballots=new Map();
 let fail=true;
 const codes=['DD-1','DD-2','DD-3','DD-4','DD-5'];
@@ -60,6 +61,21 @@ const codes=['DD-1','DD-2','DD-3','DD-4','DD-5'];
     return route.fulfill({path:file});
    });
    await page.goto('https://editor.test/travel-awards/index');
+   if(handoff&&mode==='unconfigured'){
+    await page.locator('#editor-demo-banner').waitFor();
+    await page.getByRole('button',{name:/Điểm đến du lịch của năm/}).first().click();
+    await page.getByRole('button',{name:/Tiếp tục/}).click();
+    await page.getByRole('button',{name:/Mở phiếu chấm/}).click();
+    await page.getByText('Đơn vị minh họa Travel Awards').first().waitFor();
+    for(const code of codes)await page.evaluate(code=>selectCriterionScore(code,4),code);
+    await page.getByRole('button',{name:'Lưu nháp',exact:true}).click();
+    await page.getByText('Đã lưu nháp mẫu trong phiên trang này.',{exact:true}).waitFor();
+    await page.locator('#editor-complete').click();
+    await page.getByText('Đã hoàn tất phiếu mẫu trong phiên trang này.',{exact:true}).waitFor();
+    assert.equal(apiRequests,0,'Dữ liệu mẫu không gọi API chấm điểm');
+    await page.close();
+    return;
+   }
    const startupErrors={
     'unconfigured':'Editor chưa cấu hình thông tin phiên đăng nhập',
     'non-json-session':'API phiên Editor (/editor/current-session) không trả JSON hợp lệ',

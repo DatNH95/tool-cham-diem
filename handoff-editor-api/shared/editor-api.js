@@ -2,6 +2,7 @@
 const editorApi = {
   endpoint: '/api/travel_award.php',
   session: null,
+  demo: null,
   judges: [],
   viewedJudgeId: '',
   viewedBallot: null,
@@ -185,6 +186,10 @@ const apiId = value => /^\d+$/.test(String(value ?? '')) ? String(value) : '';
 const apiText = value => typeof value === 'string' ? value : '';
 
 function getApiStorageStatus(profileId, record) {
+  if (editorApi.demo) {
+    if (editorApi.dirty.has(profileId)) return 'Có thay đổi mẫu chưa lưu.';
+    return record.status === 'draft' ? 'Đã lưu nháp mẫu trong phiên trang này.' : '';
+  }
   if (editorApi.dirty.has(profileId)) return 'Có thay đổi chưa lưu vào hệ thống.';
   return record.status === 'draft' ? 'Đã lưu nháp vào hệ thống.' : '';
 }
@@ -214,7 +219,13 @@ async function loadEditorSession() {
   }
 
   const endpoint = document.querySelector('meta[name="travel-awards-editor-session-endpoint"]')?.content.trim();
-  if (!endpoint) throw Error('Editor chưa cấu hình thông tin phiên đăng nhập cho công cụ chấm điểm. Vui lòng liên hệ DEV.');
+  if (!endpoint) {
+    if (typeof createEditorHandoffDemo === 'function') {
+      editorApi.demo = createEditorHandoffDemo();
+      return editorApi.demo.session;
+    }
+    throw Error('Editor chưa cấu hình thông tin phiên đăng nhập cho công cụ chấm điểm. Vui lòng liên hệ DEV.');
+  }
 
   const url = new URL(endpoint, location.href);
   if (url.origin !== location.origin) throw Error('Endpoint phiên Editor phải cùng origin với trang chấm điểm.');
@@ -227,6 +238,7 @@ async function loadEditorSession() {
 }
 
 async function requestEditorApi(module, params={}, form) {
+  if (editorApi.demo) return editorApi.demo.request(module, params, form);
   const url = new URL(editorApi.endpoint, location.href);
   url.searchParams.set('module', module);
   for (const [key,value] of Object.entries(params)) url.searchParams.set(key,value);
@@ -434,6 +446,9 @@ window.addEventListener('DOMContentLoaded',()=>{
     JUDGE_PANEL_DATA.currentJudgeId=judgeId;
     JUDGE_PANEL_DATA.judges=judgeId?[{id:judgeId,name:apiText(session.name)||'BGK '+judgeId}]:[];
     editorApi.session={judgeId,name:apiText(session.name)||'BGK '+judgeId,canViewJudgeBallots:admin};
+    if (editorApi.demo) {
+      app.insertAdjacentHTML('beforebegin', '<p class="mb-4 rounded-lg bg-amber-50 p-3 text-sm text-slate-800" id="editor-demo-banner">Đang xem dữ liệu mẫu. Điểm và nhận xét chỉ lưu trong phiên trang này.</p>');
+    }
     renderAll();
   });
 });
