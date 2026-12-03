@@ -12,7 +12,11 @@ const codes=['DD-1','DD-2','DD-3','DD-4','DD-5'];
  try{
   async function open(role,judgeId,mode='embedded'){
    const page=await browser.newPage();
-   const session = {role,judgeId,name:'Người chấm '+judgeId,canViewJudgeBallots:role==='admin'};
+   const session = {role,judgeId,name:mode==='id-only'?'':'Người chấm '+judgeId,canViewJudgeBallots:role==='admin'};
+   if(mode==='roster-forbidden'){
+    session.userid=session.judgeId;
+    delete session.judgeId;
+   }
    const apiRequests=[];
    page.on('pageerror',e=>pageErrors.push(e.message));
    await page.route('https://editor.test/**',async route=>{
@@ -28,7 +32,10 @@ const codes=['DD-1','DD-2','DD-3','DD-4','DD-5'];
     }
     if(module==='getListHangMuc'&&mode==='non-json-api')return route.fulfill({body:'#IP:example',contentType:'text/plain'});
     if(module==='getListHangMuc')return send({'tru-cot':{'tru-cot-1':'Điểm đến du lịch của năm <2026>'}});
-    if(module==='getListBGK')return send(['101','102'].map(userid=>({userid,status:'1',firstname:'BGK',lastname:userid})));
+    if(module==='getListBGK'){
+     if(mode==='roster-forbidden')return route.fulfill({status:403});
+     return send(['101','102'].map(userid=>({userid,status:'1',firstname:'BGK',lastname:userid,email:'excluded-judge@example.com'})));
+    }
     if(module==='getListHoSo'||module==='getDetailHoSo'){
      const row={id:'1357',category_code:'tru-cot-1',nomination_name:'Hồ sơ kiểm thử'};
      return send(module==='getListHoSo'?[row]:{...row,form_data:{introduction:'Mô tả hồ sơ',dossier_link:'https://example.com/evidence',representative_email:'excluded@example.com'}});
@@ -45,12 +52,12 @@ const codes=['DD-1','DD-2','DD-3','DD-4','DD-5'];
      assert.equal(form.get('hoso_id'),'1357');
      assert.deepEqual(form.getAll('arrType[]'),codes);
      assert.equal(form.get('arrComment[DD-1]'),'Ghi chú kiểm thử');
-     if(form.get('status')==='1'&&fail){fail=false;return send(null,1);}
+     if(form.get('status')==='1'&&fail&&mode!=='roster-forbidden'){fail=false;return send(null,1);}
      ballots.set(judgeId,codes.map(type=>({product_id:'1357',judge_account_id:judgeId,type,score:form.get('arrMark['+type+']'),explanation:form.get('arrComment['+type+']'),status:form.get('status')})));
      return send(null);
     }
     if(url.pathname==='/travel-awards/index'){
-     const sessionMarkup=mode==='unconfigured'?'':mode==='embedded'||mode==='non-json-api'
+     const sessionMarkup=mode==='unconfigured'?'':['embedded','non-json-api','roster-forbidden','id-only'].includes(mode)
       ?'<script type="application/json" id="travel-awards-editor-session">'+JSON.stringify(session)+'</script>'
       :'<meta name="travel-awards-editor-session-endpoint" content="/editor/current-session">';
      return route.fulfill({contentType:'text/html',body:fs.readFileSync(path.join(root,'index.html'),'utf8').replace('</head>',sessionMarkup+'</head>')});
@@ -79,8 +86,27 @@ const codes=['DD-1','DD-2','DD-3','DD-4','DD-5'];
    await page.getByRole('button',{name:/Mở phiếu chấm|Xem lại phiếu|Tiếp tục chấm/}).first().click();
    await page.getByText('Mô tả hồ sơ',{exact:true}).waitFor();
    assert.equal(await page.getByText('excluded@example.com').count(),0);
+   if(mode==='roster-forbidden'){
+    await page.getByText('Không tải được danh sách BGK từ hệ thống.').waitFor();
+    for(const code of codes)await page.evaluate(code=>selectCriterionScore(code,4),code);
+    await page.locator('[data-editor-criterion="DD-1"]').click();
+    await page.locator('#editor-reason-input').fill('Ghi chú kiểm thử');
+    await page.getByRole('button',{name:'Lưu nháp',exact:true}).click();
+    await page.getByText('Đã lưu nháp vào hệ thống.',{exact:true}).waitFor();
+    assert.equal(ballots.get(judgeId)[0].status,'2');
+    await page.locator('#editor-complete').click();
+    await page.getByText('Đã lưu phiếu vào hệ thống.',{exact:true}).waitFor();
+    assert.equal(ballots.get(judgeId)[0].status,'1');
+    assert.equal(apiRequests.filter(module=>module==='chamDiemHoSo').length,2);
+    await page.close();
+    return;
+   }
+   await page.getByText('Xem danh sách 2 BGK',{exact:true}).click();
+   assert.equal(await page.locator('.judge-council-roster li').count(),2);
+   assert.equal(await page.getByText('excluded-judge@example.com').count(),0);
    if(mode==='unconfigured'){
-    assert.deepEqual(apiRequests,['getListHangMuc','getListHoSo','getDetailHoSo']);
+    assert.deepEqual(apiRequests,['getListHangMuc','getListBGK','getListHoSo','getDetailHoSo']);
+    await page.getByText('Editor chưa truyền mã BGK đang đăng nhập',{exact:true}).waitFor();
     await page.getByRole('button',{name:'Lưu nháp',exact:true}).click();
     await page.locator('#toastMessage').getByText('Editor chưa truyền mã BGK để lưu phiếu.',{exact:true}).waitFor();
     assert(!apiRequests.includes('chamDiemHoSo'));
@@ -92,6 +118,7 @@ const codes=['DD-1','DD-2','DD-3','DD-4','DD-5'];
   await open('bgk','101','unconfigured');
   await open('bgk','101','non-json-session');
   await open('bgk','101','non-json-api');
+  await open('bgk','103','roster-forbidden');
   const first=await open('bgk','101');
   assert.equal(await first.getByLabel('Chuyển BGK').count(),0);
   for(const code of codes)await first.evaluate(code=>selectCriterionScore(code,4),code);
@@ -106,7 +133,8 @@ const codes=['DD-1','DD-2','DD-3','DD-4','DD-5'];
   assert.equal(await first.locator('#editor-reason-input').inputValue(),'Ghi chú kiểm thử');
   await first.locator('#editor-complete').click();
   await first.getByText('Đã lưu phiếu vào hệ thống.',{exact:true}).waitFor();
-  const second=await open('bgk','102');
+  const second=await open('bgk','102','id-only');
+  assert.equal(await second.locator('.judge-council-owner strong').innerText(),'BGK 102');
   assert.equal(await second.locator('[aria-pressed="true"][data-score]').count(),0);
   const reopened=await open('bgk','101');
   assert(await reopened.locator('[data-score="4"]').isDisabled());

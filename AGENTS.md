@@ -19,6 +19,7 @@ Không tự push/deploy chỉ vì sửa code; thực hiện khi người dùng y
 
 ## Bản bàn giao cho Tech
 
+- Trước mỗi lần đẩy `handoff-editor-api/`, kiểm tra các luồng đọc hạng mục, đọc hồ sơ, đọc và lưu phiếu đã nối sẵn với API Partner theo `api_travel.md`. DEV triển khai nguyên gói lên Partner và truyền cấu hình tài khoản hiện có của Editor; phần gọi và ánh xạ API phải có sẵn trong gói bàn giao.
 - Gói `handoff-editor-api/` dùng API nghiệp vụ của Partner theo `api_travel.md`. Không đưa hồ sơ hoặc phiếu mẫu vào gói chấm chính thức. Khi tích hợp, lấy quyền từ Editor và dùng mã BGK do hệ thống truyền để điền `bgk_id`.
 - Mỗi lần cập nhật tool, đồng bộ các thay đổi liên quan vào `handoff-editor-api/` ngay trong cùng lượt. Nếu đổi giao diện, cập nhật cả template `pages/` và phần gắn dữ liệu trong `shared/` tương ứng. Chạy lại script build và kiểm thử gói trước khi báo hoàn tất, kể cả khi chưa có yêu cầu đẩy GitHub.
 - Khi đẩy bản bàn giao cho DEV, chạy `node scripts/build-editor-integration.cjs --handoff` và `node scripts/qa-editor-integration.cjs --handoff`. Bộ HTML/CSS/JavaScript tích hợp API nằm ở `handoff-editor-api/`. Cấu hình phiên Editor và API theo `docs/editor-api-integration.md`.

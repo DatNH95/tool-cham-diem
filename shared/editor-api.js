@@ -3,6 +3,7 @@ const editorApi = {
   endpoint: '/api/travel_award.php',
   session: null,
   judges: [],
+  rosterError: false,
   viewedJudgeId: '',
   viewedBallot: null,
   dirty: new Set(),
@@ -127,11 +128,23 @@ function readApiBallot(rows,category,profileId,judgeId) {
 
 function isEditorAdminPreview(){return editorApi.session?.canViewJudgeBallots===true;}
 function getProfileSubmittedJudgeNames(){return [];}
-function renderJudgePanel(){
+function renderJudgePanel(profile){
   const t=escapeHtml;
-  const name=isEditorAdminPreview()?editorApi.judges.find(j=>j.id===editorApi.viewedJudgeId)?.name:editorApi.session.name;
-  return `<section class="judge-council"><div class="judge-council-heading"><h2>Hội đồng chấm hồ sơ</h2></div>
-    <div class="judge-council-owner"><span>${isEditorAdminPreview()?'Đang xem phiếu của':'Người chấm phiếu này'}</span><strong>${t(name||'Chưa chọn BGK')}</strong>
+  const admin = isEditorAdminPreview();
+  const currentJudgeId = editorApi.session.judgeId;
+  const name = admin ? editorApi.judges.find(j => j.id === editorApi.viewedJudgeId)?.name : editorApi.session.name;
+  const owner = name || (admin ? 'Chưa chọn BGK để xem phiếu' : 'Editor chưa truyền mã BGK đang đăng nhập');
+  const roster = editorApi.judges.map(judge => {
+    const own = !admin && judge.id === currentJudgeId;
+    const initials = judge.name.split(/\s+/).slice(-2).map(part => part[0]).join('').toUpperCase();
+    return `<li class="${own?'is-current-judge':''}"><span class="judge-council-avatar" aria-hidden="true">${t(initials)}</span><div><strong>${t(judge.name)}${own?'<small>Bạn</small>':''}</strong></div></li>`;
+  }).join('');
+  const rosterDetails = roster
+    ? `<details class="judge-council-details" data-workspace-detail="council"><summary>Xem danh sách ${editorApi.judges.length} BGK</summary><ul class="judge-council-roster">${roster}</ul></details>`
+    : `<p class="judge-council-note">${editorApi.rosterError?'Không tải được danh sách BGK từ hệ thống.':'Chưa có BGK đang hoạt động.'}</p>`;
+  return `<section class="judge-council" aria-labelledby="judge-council-title"><div class="judge-council-heading"><div><h2 id="judge-council-title">Hội đồng chấm hồ sơ</h2><p>${t(profile.code)} · Phiếu riêng cho từng BGK</p></div></div>
+    ${rosterDetails}
+    <div class="judge-council-owner"><span>${admin?'Đang xem phiếu của':'Người chấm phiếu này'}</span><strong>${t(owner)}</strong>
     ${isEditorAdminPreview()?'<label>Chuyển BGK <select onchange="selectApiJudge(this.value)"><option value="">Chọn BGK</option>'+editorApi.judges.map(j=>`<option value="${j.id}" ${j.id===editorApi.viewedJudgeId?'selected':''}>${t(j.name)}</option>`).join('')+'</select></label>':''}</div></section>`;
 }
 function renderEditorAdminBallot(category){
@@ -248,16 +261,18 @@ window.addEventListener('DOMContentLoaded',()=>{
     if (!session || typeof session !== 'object' || Array.isArray(session)) {
       throw Error('API phiên Editor không trả thông tin tài khoản hợp lệ.');
     }
-    const judgeId=apiId(session.judgeId);
+    const judgeId=apiId(session.judgeId ?? session.userid);
     const admin=session.canViewJudgeBallots===true && session.role==='admin';
     const categories=await requestEditorApi('getListHangMuc');
     const supported=AWARD_CATEGORIES.filter(c=>typeof categories?.[c.group]?.[c.id]==='string');
     if(!supported.length)throw Error('Không có hạng mục khớp với bộ tiêu chí.');
-    if(admin){
+    try {
       const roster=await requestEditorApi('getListBGK');
       if(!Array.isArray(roster))throw Error('Danh sách BGK không hợp lệ.');
       editorApi.judges=roster.filter(j=>apiId(j.userid)&&String(j.status)==='1')
-        .map(j=>({id:apiId(j.userid),name:[apiText(j.firstname),apiText(j.lastname)].filter(Boolean).join(' ')||'BGK '+apiId(j.userid)}));
+        .map(j=>({id:apiId(j.userid),name:[apiText(j.firstname).trim(),apiText(j.lastname).trim()].filter(Boolean).join(' ')||'BGK '+apiId(j.userid)}));
+    } catch {
+      editorApi.rosterError=true;
     }
     for(const c of supported){
       c.registrationLabel=c.name;
@@ -266,8 +281,9 @@ window.addEventListener('DOMContentLoaded',()=>{
     AWARD_CATEGORIES.splice(0,AWARD_CATEGORIES.length,...supported);
     appState.selectedCategoryId=supported[0].id;
     JUDGE_PANEL_DATA.currentJudgeId=judgeId;
-    JUDGE_PANEL_DATA.judges=judgeId?[{id:judgeId,name:apiText(session.name)||'BGK '+judgeId}]:[];
-    editorApi.session={judgeId,name:apiText(session.name)||(judgeId?'BGK '+judgeId:''),canViewJudgeBallots:admin};
+    const judgeName = judgeId ? apiText(session.name).trim() || editorApi.judges.find(j => j.id === judgeId)?.name || 'BGK ' + judgeId : '';
+    JUDGE_PANEL_DATA.judges=judgeId?[{id:judgeId,name:judgeName}]:[];
+    editorApi.session={judgeId,name:judgeName,canViewJudgeBallots:admin};
     renderAll();
   });
 });
