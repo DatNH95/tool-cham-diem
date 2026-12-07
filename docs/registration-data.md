@@ -18,3 +18,11 @@
 ## Ảnh
 
 33 ảnh trực tiếp từ trường Hình ảnh của 4 hồ sơ: 643 (10), 637 (7), 579 (6), 578 (10). Tải về `assets/registration/`, tên bắt đầu bằng mã hồ sơ. Không dùng ảnh demo VinWonders/resort cho hồ sơ thực khác. Những hồ sơ chỉ nộp ảnh trong Drive vẫn mở folder gốc, không tự suy đoán ảnh.
+
+## Danh sách demo ngày 07.12.2026
+
+Nguồn mới là file xuất lúc 17:14:27 ngày 07.12.2026, gồm 140 hồ sơ Đã duyệt thuộc 13 hạng mục. Danh sách mới thay snapshot 16.11.2026. Hai hạng mục Nhân vật du lịch và Gương mặt truyền thông du lịch chưa có hồ sơ trong file này. Demo nạp sẵn danh sách theo mã hạng mục và giữ mã phiếu theo ID hồ sơ gốc. Gói Editor tiếp tục đọc dữ liệu qua API.
+
+Bản demo gồm tên đề cử, tổ chức, trạng thái, giới thiệu, thành tích và điểm khác biệt. Giữ link thư mục minh chứng theo mã hồ sơ: 135 có link và 5 thiếu link theo file gốc. Bỏ email, điện thoại, ảnh, tệp đính kèm và các cột vận hành nội bộ trong snapshot.
+Bản Vercel lược các dòng mô tả có doanh thu, chi phí, lợi nhuận, thu nhập hoặc giá trị hợp đồng.
+Bản công khai cũng lọc số định danh, tài khoản, địa chỉ riêng và dòng thông tin liên hệ trong mô tả. Bỏ tham số ouid (ID tài khoản Google) khỏi link minh chứng.

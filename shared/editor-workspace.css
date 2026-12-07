@@ -92,12 +92,3 @@
   }
   .judge-council-owner select { width: 100%; min-height: 44px; }
 }
-
-.excel-demo-panel {
-  display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px;
-  margin-bottom: 14px; padding: 12px 14px; border-radius: 8px;
-  border: 1px solid #cbdfe4; background: #fff; font-size: 13px;
-}
-.excel-demo-panel label { color: #00719c; font-weight: 700; }
-.excel-demo-panel input { max-width: 100%; font: inherit; }
-.excel-demo-panel p { width: 100%; margin: 0; color: #526a77; font-size: 12px; }

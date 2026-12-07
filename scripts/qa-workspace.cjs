@@ -30,9 +30,9 @@ let browser;
   assert.equal(page.url(),toolUrl);
   assert.equal(await page.evaluate(()=>appState.currentStep),1,'Logo returns to step 1');
   await page.evaluate(()=>{proceedFromStep1();proceedFromStep2();});
-  const folder=page.getByRole('link',{name:'Mở thư mục minh chứng',exact:true});
-  assert.equal(await folder.getAttribute('href'),'https://drive.google.com/drive/u/0/folders/13HJYqnAp4ginUFjvtvVuYjv5Vy03mdHc');
-  assert.equal(await folder.getAttribute('target'),'_blank');
+  const hotelFolder=await page.evaluate(()=>PROFILES_BY_CATEGORY['tru-cot-3'][0].evidenceFolderUrl);
+  if(hotelFolder)assert.equal(await page.locator('.editor-folder-link').getAttribute('href'),hotelFolder);
+  else assert.equal(await page.locator('.editor-folder-link').count(),0);
   assert.equal(await page.locator('.editor-photo-grid img').count(),0,'No demo photos for a real profile without photos');
   await page.screenshot({path:path.join(out,'desktop-empty.png'),fullPage:true});
   assert.equal(await page.locator('.editor-criterion-nav button').count(),4);
@@ -82,11 +82,12 @@ let browser;
   await page.locator('[data-editor-criterion="KS-1"]').click();
   assert.equal(await page.locator('.judge-dossier .editor-tabs').count(),0);
   assert.equal(await page.locator('.judge-dossier .editor-criterion-nav').count(),0);
-  await page.locator('[data-workspace-scroll="dossier"]').evaluate(e=>e.scrollTop=200);
+  const dossierScroll=page.locator('[data-workspace-scroll="dossier"]');
+  const scrollBefore=await dossierScroll.evaluate(e=>{e.scrollTop=200;return e.scrollTop;});
   await page.locator('[data-score="2"]').click();
-  assert(await page.locator('[data-workspace-scroll="dossier"]').evaluate(e=>e.scrollTop)>100,'Preserve dossier scroll');
+  assert(await page.locator('[data-workspace-scroll="dossier"]').evaluate(e=>e.scrollTop)===scrollBefore,'Preserve dossier scroll');
   await page.locator('.editor-criterion-controls').getByRole('button',{name:'Tiếp theo →',exact:true}).click();
-  assert(await page.locator('[data-workspace-scroll="dossier"]').evaluate(e=>e.scrollTop)>100,'Changing criterion must preserve dossier position');
+  assert(await page.locator('[data-workspace-scroll="dossier"]').evaluate(e=>e.scrollTop)===scrollBefore,'Changing criterion must preserve dossier position');
   for(const width of [1440,1024,768,390]){
     await page.setViewportSize({width,height:900});
     const dimensions=await page.evaluate(()=>({viewport:innerWidth,width:document.documentElement.scrollWidth}));
@@ -107,9 +108,7 @@ let browser;
   }
   await page.evaluate(()=>{selectCategory('tru-cot-1');proceedFromStep2();});
   await page.getByRole('button',{name:'Đọc hồ sơ & minh chứng',exact:true}).click();
-  assert((await page.locator('.judge-heading h1').innerText()).includes('Lam Kinh'));
-  assert((await page.locator('.editor-folder-link').getAttribute('href')).includes('1VzzthSB7RMPCKJWz4oywvnWVoJfGnwWn'));
-  await page.locator('.judge-dossier').screenshot({path:path.join(out,'lam-kinh-real-profile.png')});
+  assert.equal(await page.locator('.judge-heading h1').innerText(),await page.evaluate(()=>PROFILES_BY_CATEGORY['tru-cot-1'][0].title));
   const records=await page.evaluate(()=>REGISTRATION_DATA.profiles.map(p=>({id:p.id,category:p.categoryId,folder:p.evidenceFolderUrl,photos:p.gallery.length})));
   for(const record of records){
     await page.evaluate(r=>{selectCategory(r.category);openProfileForScoring(r.id);},record);
@@ -122,7 +121,7 @@ let browser;
       assert(await page.locator('.editor-photo-grid img').evaluateAll(images=>images.every(img=>img.naturalWidth>0)));
     }
   }
-  await page.evaluate(()=>{selectCategory('tru-cot-5');goToStep(3);});
+  await page.evaluate(()=>{selectCategory('tien-phong-1');goToStep(3);});
   assert(await page.getByText('Chưa có hồ sơ trong file dữ liệu.',{exact:true}).isVisible());
   assert.deepEqual(errors,[]);
   assert.deepEqual(failed,[],'All imported images must be available');

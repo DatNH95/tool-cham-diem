@@ -6,7 +6,7 @@ fs.mkdirSync(path.join(out,'shared'),{recursive:true});
 let html=fs.readFileSync('index.html','utf8')
   .replace(/const BASE_PROFILES = [\s\S]*?const PROFILES_BY_CATEGORY = buildFullProfilesByCategory\(\);/,'const PROFILES_BY_CATEGORY = {};')
   .replace(/window.addEventListener\("DOMContentLoaded", \(\) => \{[\s\S]*?\n    \}\);/,'')
-  .replace(/  <script src="shared\/(?:profile-media|registration-data|registration-preview|judge-panel)\.js"><\/script>\r?\n/g,'')
+  .replace(/  <script src="shared\/(?:profile-media|registration-data|judge-panel)\.js"><\/script>\r?\n/g,'')
   .replace(/  <script src="shared\/header-account\.js"><\/script>\r?\n/g,'')
   .replace('</body>','  <script src="shared/editor-api.js"></script>\n</body>')
   .replace(/\$\{(cat|selectedCat|category)\.name\}/g, (_, variable) => '${escapeHtml(' + variable + '.name)}')
