@@ -10,7 +10,6 @@ const previewEntry={
   }
 };
 const previewJudges=['101','102'].map(userid=>({userid,status:'1',firstname:'BGK',lastname:userid}));
-const previewRole=new URLSearchParams(location.search).get('role')==='admin'?'admin':'bgk';
 const previewSignedOut=new URLSearchParams(location.search).get('signedOut')==='1';
 const previewStorage='travel-awards-preview-api-ballots';
 
@@ -19,8 +18,7 @@ async function previewFetch(resource, options={}){
   const q=url.searchParams;
   const ok=data=>Response.json({error:0,data});
   if(url.pathname.endsWith('/session')){
-    return Response.json({role:previewRole,judgeId:previewRole==='bgk'?'101':'',
-      name:previewRole==='bgk'?'BGK 101':'Admin BTC',canViewJudgeBallots:previewRole==='admin',
+    return Response.json({role:'bgk',judgeId:'101',name:'BGK 101',canViewJudgeBallots:false,
       logoutUrl:'/preview-api?signedOut=1'});
   }
   if(!url.pathname.endsWith('/api/travel_award.php'))return new Response(null,{status:404});
@@ -31,16 +29,16 @@ async function previewFetch(resource, options={}){
     case 'getDetailHoSo':
       return q.get('id')===previewEntry.id?ok(previewEntry):new Response(null,{status:404});
     case 'getListBGK':
-      return previewRole==='admin'?ok(previewJudges):new Response(null,{status:403});
+      return ok(previewJudges);
     case 'getMark':{
       const judge=q.get('bgk_id');
-      if(previewRole==='bgk'&&judge!=='101')return new Response(null,{status:403});
+      if(judge!=='101')return new Response(null,{status:403});
       const rows=ballots[judge]||[];
       return ok(rows.filter(row=>!q.has('hoso_id')||q.get('hoso_id')===row.product_id));
     }
     case 'chamDiemHoSo':{
       const form=new URLSearchParams(options.body);
-      if(previewRole!=='bgk'||options.method!=='POST'||form.get('bgk_id')!=='101'||form.get('hoso_id')!==previewEntry.id)
+      if(options.method!=='POST'||form.get('bgk_id')!=='101'||form.get('hoso_id')!==previewEntry.id)
         return new Response(null,{status:403});
       ballots['101']=form.getAll('arrType[]').map(type=>({product_id:previewEntry.id,judge_account_id:'101',type,
         status:form.get('status'),score:form.get('arrMark['+type+']'),explanation:form.get('arrComment['+type+']')}));
@@ -558,7 +556,10 @@ window.addEventListener('DOMContentLoaded',()=>{
   app.insertAdjacentHTML('beforebegin','<p id="editor-api-status" role="status" aria-live="polite"></p>');
   if(previewSignedOut){
     setTravelHeaderAccount('Đã đăng xuất khỏi bản preview');
-    document.getElementById('editor-api-status').textContent='Chọn vai trò ở trên để vào lại.';
+    const reentry=document.createElement('a');
+    reentry.href='/preview-api';
+    reentry.textContent='Vào lại bản preview';
+    document.getElementById('editor-api-status').append(reentry);
     return;
   }
   runEditorRequest(async()=>{
