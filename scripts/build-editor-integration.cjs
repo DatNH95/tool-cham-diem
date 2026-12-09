@@ -17,6 +17,23 @@ if(handoff){
     .replace('  <script src="shared/editor-api.js"></script>',
       '  <script src="shared/page-templates.js"></script>\n  <script src="shared/page-bindings.js"></script>\n  <script src="shared/editor-api.js"></script>');
 }
+if(handoff){
+  html=html.replace(/<script>([\s\S]*?)<\/script>/,(_,runtime)=>{
+    fs.writeFileSync(path.join(out,'shared','editor-shell.js'),runtime.trim()+'\n');
+    return '<script src="shared/editor-shell.js"></script>';
+  });
+  const pages=path.join(out,'pages');
+  fs.mkdirSync(pages,{recursive:true});
+  const names=['chon-hang-muc','danh-sach-ho-so','cham-diem','hoan-tat'];
+  for(const [index,name] of names.entries()){
+    const markup=fs.readFileSync(path.join(__dirname,'editor-page-templates',name+'.html'),'utf8').trim();
+    const page=html
+      .replace('<body ','<body data-editor-step="'+(index+1)+'" ')
+      .replace(/(href|src)="((?:shared|assets)\/[^"]+)"/g,'$1="../$2"')
+      .replace('</body>','<template id="editor-page-template">\n'+markup+'\n</template>\n</body>');
+    fs.writeFileSync(path.join(pages,name+'.html'),page);
+  }
+}
 fs.writeFileSync(path.join(out,'index.html'),html);
 for(const file of ['utilities.css','travel-awards.css','editor-workspace.css','scoring-model.js']){
   fs.copyFileSync(path.join('shared',file),path.join(out,'shared',file));

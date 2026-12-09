@@ -4,12 +4,12 @@ const input='handoff-editor-api';
 const output='preview-api';
 fs.mkdirSync(path.join(output,'shared'),{recursive:true});
 fs.mkdirSync(path.join(output,'pages'),{recursive:true});
-for(const file of fs.readdirSync(path.join(input,'pages'))){
-  const markup=fs.readFileSync(path.join(input,'pages',file),'utf8')
+for(const file of fs.readdirSync(path.join(__dirname,'editor-page-templates'))){
+  const markup=fs.readFileSync(path.join(__dirname,'editor-page-templates',file),'utf8')
     .replace('Đã lưu phiếu vào hệ thống.','Đã lưu phiếu mẫu trong tab này.');
   fs.writeFileSync(path.join(output,'pages',file),markup);
 }
-for(const file of ['page-templates.js','page-bindings.js']){
+for(const file of ['page-templates.js','page-bindings.js','editor-shell.js']){
   fs.copyFileSync(path.join(input,'shared',file),path.join(output,'shared',file));
 }
 const html=fs.readFileSync(path.join(input,'index.html'),'utf8')

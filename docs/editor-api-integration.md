@@ -6,16 +6,18 @@ Bộ bàn giao nằm ở `handoff-editor-api/`. Tạo lại bằng `node scripts
 
 Gói bàn giao đã cấu hình API phiên cùng origin tại `/api/travel_award.php?module=me`. Khi triển khai trên Partner, tool gọi API bằng phiên đăng nhập hiện tại. Phản hồi cần chứa thông tin phiên ở cấp ngoài cùng của JSON.
 
-`index.html` là khung chạy toàn bộ luồng. Khi ghép vào layout Editor, DEV lấy từng template trong `pages/`:
+`index.html` là khung chạy toàn bộ luồng. Các trang trong `pages/` cũng có thể mở trực tiếp trên Partner:
 
-| Template | Màn hình |
+| Trang | Màn hình |
 | --- | --- |
 | `chon-hang-muc.html` | Chọn hạng mục |
 | `danh-sach-ho-so.html` | Danh sách hồ sơ |
 | `cham-diem.html` | Đọc hồ sơ và chấm điểm hoặc xem phiếu theo vai trò |
 | `hoan-tat.html` | Kết quả sau khi API xác nhận lưu phiếu |
 
-`shared/page-templates.js` tải các template qua HTTP(S). `shared/page-bindings.js` điền các vị trí `{{tenViTri}}` từ dữ liệu đã xử lý và chọn nội dung theo vai trò. Giữ các class, ID và điểm gắn sự kiện khi thay layout. Các template dùng CSS chung trong `shared/` và luồng gọi API trong `shared/editor-api.js`. Mở trang qua máy chủ cùng origin với Editor để chạy đủ luồng.
+Trang danh sách cần `?hangmuc_id=tru-cot-1`. Trang chấm và trang kết quả cần thêm `&hoso_id=1357`. Mỗi trang tự gọi `module=me` và dùng chung runtime trong `shared/`. Trang kết quả chỉ hiển thị sau khi đọc lại phiếu hoàn tất của BGK từ API.
+
+`shared/page-templates.js` lấy markup từ thẻ template của mỗi trang qua HTTP(S). `shared/page-bindings.js` điền các vị trí `{{tenViTri}}` từ dữ liệu đã xử lý và chọn nội dung theo vai trò. Giữ các class, ID và điểm gắn sự kiện khi thay layout. Các template dùng CSS chung trong `shared/` và luồng gọi API trong `shared/editor-api.js`. Mở trang qua máy chủ cùng origin với Editor để chạy đủ luồng.
 
 - Phiên Editor cung cấp danh tính và vai trò đã được server xác thực. Dữ liệu có dạng `{"role":"bgk","judgeId":"123","name":"Tên BGK","canViewJudgeBallots":false}` hoặc `{"role":"admin","name":"Admin BTC","canViewJudgeBallots":true}`. Các giá trị này chỉ minh họa định dạng. DEV lấy ID và quyền từ phiên thật; chỉ cấp quyền xem phiếu cho tài khoản BTC được duyệt.
 - Khi Editor đã render trang theo phiên đăng nhập, server nhúng JSON của phiên trong `<script type="application/json" id="travel-awards-editor-session">…</script>`. Dùng JSON serializer của server và mã hóa ký tự `<` thành `\u003c` trong JSON trước khi nhúng vào HTML. Khi triển khai trang tĩnh, cấu hình `<meta name="travel-awards-editor-session-endpoint" content="/duong-dan-phien-thuc">` trỏ tới endpoint JSON thật cùng origin; khi hết phiên, endpoint trả 401 hoặc 403. Nếu có cả hai, tool dùng JSON do server nhúng trước. API danh sách và chi tiết hồ sơ dùng phiên hiện có của Editor. Nếu chưa có cấu hình bổ sung, trang vẫn gọi các API đọc hồ sơ. Muốn đọc phiếu cá nhân và gửi điểm, DEV truyền judgeId thật để tool điền bgk_id; role không bắt buộc với luồng BGK.

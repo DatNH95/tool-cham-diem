@@ -230,8 +230,7 @@ async function loadApiCategoryCounts(categories, judgeId) {
     // Opening the category retries loading the judge's ballots.
   }
 }
-proceedFromStep1=function(){
-  return runEditorRequest(async()=>{
+async function showApiCategoryProfiles(){
     const category=getCategoryById(appState.selectedCategoryId);
     const mapped=await loadApiCategoryProfiles(category);
     const judgeId=editorApi.session.judgeId;
@@ -244,11 +243,10 @@ proceedFromStep1=function(){
     PROFILES_BY_CATEGORY[category.id]=mapped;
     appState.selectedProfileId=mapped[0]?.id||null;
     apiGoToStep(2);
-  });
-};
-openProfileForScoring=function(id){
-  if(!apiId(id))return;
-  return runEditorRequest(async()=>{
+}
+proceedFromStep1=()=>runEditorRequest(showApiCategoryProfiles);
+async function showApiProfile(id){
+    if(!apiId(id))return;
     const category=getCategoryById(appState.selectedCategoryId),profiles=PROFILES_BY_CATEGORY[category.id];
     const index=profiles.findIndex(p=>p.id===id);
     if(index<0)return;
@@ -264,8 +262,8 @@ openProfileForScoring=function(id){
       profiles[index]=detail;
       apiOpenProfile(id);
     }catch(error){renderAll();throw error;}
-  });
-};
+}
+openProfileForScoring=id=>runEditorRequest(()=>showApiProfile(id));
 switchProfileInStep3=openProfileForScoring;
 proceedFromStep2=()=>openProfileForScoring(appState.selectedProfileId);
 
@@ -335,5 +333,6 @@ window.addEventListener('DOMContentLoaded',()=>{
     await loadApiCategoryCounts(supported,admin?'':judgeId);
     updateEditorHeaderAccount(session,judgeName);
     renderAll();
+    if(typeof openHandoffEntry==='function')await openHandoffEntry();
   });
 });

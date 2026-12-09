@@ -162,6 +162,21 @@ const codes=['DD-1','DD-2','DD-3','DD-4','DD-5'];
   assert.equal(await second.locator('.travel-account-role').innerText(),'BGK');
   await second.getByRole('button',{name:'Đăng xuất',exact:true}).click();
   await second.waitForURL('https://editor.test/editor/logout');
+  if(handoff){
+    const rootUrl='https://editor.test/travel-awards/pages/';
+    await reopened.goto(rootUrl+'chon-hang-muc.html');
+    await reopened.getByRole('heading',{name:'Chọn hạng mục giải thưởng cần chấm'}).waitFor();
+    await reopened.goto(rootUrl+'danh-sach-ho-so.html?hangmuc_id=tru-cot-1');
+    await reopened.getByRole('heading',{name:'Hồ sơ kiểm thử'}).waitFor();
+    await reopened.goto(rootUrl+'cham-diem.html?hangmuc_id=tru-cot-1&hoso_id=1357');
+    await reopened.locator('[data-score="4"]').waitFor();
+    assert(await reopened.locator('[data-score="4"]').isDisabled());
+    await reopened.goto(rootUrl+'hoan-tat.html?hangmuc_id=tru-cot-1&hoso_id=1357');
+    await reopened.getByRole('heading',{name:'Đã hoàn tất phiếu chấm'}).waitFor();
+    await second.goto(rootUrl+'hoan-tat.html?hangmuc_id=tru-cot-1&hoso_id=1357');
+    await second.getByText('Phiếu này chưa hoàn tất.',{exact:true}).waitFor();
+    assert.equal(await second.getByRole('heading',{name:'Đã hoàn tất phiếu chấm'}).count(),0);
+  }
   assert.deepEqual(pageErrors,[]);
   console.log('PASS: nested Editor route, embedded/configured session, missing session and non-JSON errors, API list/detail, draft, retry, judge isolation, and read-only admin.');
  }finally{await browser.close();}
