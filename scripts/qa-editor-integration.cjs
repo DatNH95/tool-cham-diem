@@ -25,8 +25,9 @@ const codes=['DD-1','DD-2','DD-3','DD-4','DD-5'];
     const url=new URL(route.request().url()),q=url.searchParams,module=q.get('module');
     const send=(data,error=0)=>route.fulfill({json:{error,data}});
     if(url.pathname==='/editor/logout')return route.fulfill({body:'Đã kết thúc phiên',contentType:'text/plain'});
-    if(url.pathname==='/editor/current-session'){
+    if(url.pathname==='/editor/current-session'||(url.pathname==='/api/travel_award.php'&&module==='me')){
      if(mode==='non-json-session')return route.fulfill({body:'#IP:example',contentType:'text/plain'});
+     if(handoff&&mode==='endpoint')assert.equal(module,'me');
      return route.fulfill({json:session});
     }
     if(module){
@@ -63,7 +64,9 @@ const codes=['DD-1','DD-2','DD-3','DD-4','DD-5'];
      const sessionMarkup=mode==='unconfigured'?'':['embedded','non-json-api','roster-forbidden','id-only'].includes(mode)
       ?'<script type="application/json" id="travel-awards-editor-session">'+JSON.stringify(session)+'</script>'
       :'<meta name="travel-awards-editor-session-endpoint" content="/editor/current-session">';
-     return route.fulfill({contentType:'text/html',body:fs.readFileSync(path.join(root,'index.html'),'utf8').replace('</head>',sessionMarkup+'</head>')});
+     const html=fs.readFileSync(path.join(root,'index.html'),'utf8');
+     const body=handoff&&mode==='endpoint'?html:html.replace('<meta name="travel-awards-editor-session-endpoint" content="/api/travel_award.php?module=me">','').replace('</head>',sessionMarkup+'</head>');
+     return route.fulfill({contentType:'text/html',body});
     }
     if(!url.pathname.startsWith('/travel-awards/'))return route.fulfill({status:404});
     const file=path.join(root,url.pathname.slice('/travel-awards/'.length));

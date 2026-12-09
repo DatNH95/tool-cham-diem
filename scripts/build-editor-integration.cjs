@@ -12,7 +12,8 @@ let html=fs.readFileSync('index.html','utf8')
   .replace(/\$\{(cat|selectedCat|category)\.name\}/g, (_, variable) => '${escapeHtml(' + variable + '.name)}')
   .replace(/[ \t]+(?=\r?$)/gm,'');
 if(handoff){
-  html=html.replace(/    \/\/ 5\. BƯỚC 01:[\s\S]*?(?=    \/\/ 9\. CÁC HÀM XỬ LÝ)/,'')
+  html=html.replace('<head>','<head>\n  <meta name="travel-awards-editor-session-endpoint" content="/api/travel_award.php?module=me">')
+    .replace(/    \/\/ 5\. BƯỚC 01:[\s\S]*?(?=    \/\/ 9\. CÁC HÀM XỬ LÝ)/,'')
     .replace('  <script src="shared/editor-api.js"></script>',
       '  <script src="shared/page-templates.js"></script>\n  <script src="shared/page-bindings.js"></script>\n  <script src="shared/editor-api.js"></script>');
 }

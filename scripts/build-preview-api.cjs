@@ -13,6 +13,7 @@ for(const file of ['page-templates.js','page-bindings.js']){
   fs.copyFileSync(path.join(input,'shared',file),path.join(output,'shared',file));
 }
 const html=fs.readFileSync(path.join(input,'index.html'),'utf8')
+ .replace('  <meta name="travel-awards-editor-session-endpoint" content="/api/travel_award.php?module=me">\n','')
  .replace('<head>','<head>\n  <base href="/preview-api/">\n  <meta name="robots" content="noindex,nofollow">\n  <meta name="travel-awards-editor-session-endpoint" content="/preview-api/session">')
  .replace(/(href|src)="(shared\/(?:[^"]+\.css|scoring-model\.js|header-account\.js)|assets\/[^"]+)"/g,'$1="/$2"')
  .replace('<div id="appStepContainer">','<nav aria-label="Vai trò preview" style="padding:10px 14px;background:#fff6db;margin-bottom:14px;border-radius:8px">API mô phỏng · Vai trò: <a href="?role=bgk">BGK</a> · <a href="?role=admin">Admin Ban tổ chức</a></nav><div id="appStepContainer">');

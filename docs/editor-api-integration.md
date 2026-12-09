@@ -4,6 +4,8 @@ Bộ bàn giao nằm ở `handoff-editor-api/`. Tạo lại bằng `node scripts
 
 ## Kết nối trên hệ thống
 
+Gói bàn giao đã cấu hình API phiên cùng origin tại `/api/travel_award.php?module=me`. Khi triển khai trên Partner, tool gọi API bằng phiên đăng nhập hiện tại. Phản hồi cần chứa thông tin phiên ở cấp ngoài cùng của JSON.
+
 `index.html` là khung chạy toàn bộ luồng. Khi ghép vào layout Editor, DEV lấy từng template trong `pages/`:
 
 | Template | Màn hình |
