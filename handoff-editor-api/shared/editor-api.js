@@ -346,7 +346,10 @@ function readApiBallot(rows,category,profileId,judgeId) {
   return ballot;
 }
 
-function isEditorAdminPreview(){return editorApi.session?.canViewJudgeBallots===true;}
+function canSwitchApiJudge(){return editorApi.session?.canViewJudgeBallots===true;}
+function isEditorAdminPreview(){
+  return canSwitchApiJudge()&&Boolean(editorApi.viewedJudgeId||!editorApi.session.judgeId);
+}
 function getProfileSubmittedJudgeNames(){return [];}
 function renderJudgePanel(profile){
   const t=escapeHtml;
@@ -365,7 +368,7 @@ function renderJudgePanel(profile){
   return `<section class="judge-council" aria-labelledby="judge-council-title"><div class="judge-council-heading"><div><h2 id="judge-council-title">Hội đồng chấm hồ sơ</h2><p>${t(profile.code)} · Phiếu riêng cho từng BGK</p></div></div>
     ${rosterDetails}
     <div class="judge-council-owner"><span>${admin?'Đang xem phiếu của':'Người chấm phiếu này'}</span><strong>${t(owner)}</strong>
-    ${isEditorAdminPreview()?'<label>Chuyển BGK <select onchange="selectApiJudge(this.value)"><option value="">Chọn BGK</option>'+editorApi.judges.map(j=>`<option value="${j.id}" ${j.id===editorApi.viewedJudgeId?'selected':''}>${t(j.name)}</option>`).join('')+'</select></label>':''}</div></section>`;
+    ${canSwitchApiJudge()?'<label>Chuyển BGK <select onchange="selectApiJudge(this.value)"><option value="">'+(currentJudgeId?'Phiếu của tôi':'Chọn BGK')+'</option>'+editorApi.judges.filter(j=>j.id!==currentJudgeId).map(j=>`<option value="${j.id}" ${j.id===editorApi.viewedJudgeId?'selected':''}>${t(j.name)}</option>`).join('')+'</select></label>':''}</div></section>`;
 }
 function renderEditorAdminBallot(category){
   const ballot=editorApi.viewedBallot,t=escapeHtml;
@@ -375,11 +378,21 @@ function renderEditorAdminBallot(category){
   return `<div class="editor-admin-ballot"><p>${ballot.status==='completed'?'Đã hoàn tất':'Bản nháp'}${score?.complete?' · '+score.score100.toFixed(1)+'/100':''}</p><dl>${category.criteria.map(c=>`<div><dt>${t(c.code)} · ${t(c.name)}</dt><dd class="editor-admin-criterion-score">${ballot.scores[c.code]??'—'}/5</dd>${ballot.notes[c.code]?'<dd class="editor-admin-criterion-note">'+t(ballot.notes[c.code])+'</dd>':''}</div>`).join('')}</dl></div>`;
 }
 function selectApiJudge(id){
-  if(!isEditorAdminPreview()||!editorApi.judges.some(j=>j.id===id))return renderAll();
+  if(!canSwitchApiJudge()||(id&&!editorApi.judges.some(j=>j.id===id)))return renderAll();
   return runEditorRequest(async()=>{
     const category=getCategoryById(appState.selectedCategoryId),profileId=appState.selectedProfileId;
     try{
-      editorApi.viewedBallot=readApiBallot(await requestEditorApi('getMark',{hoso_id:profileId,bgk_id:id}),category,profileId,id);
+      if(id){
+        const rows=await requestEditorApi('getMark',{hoso_id:profileId,bgk_id:id});
+        editorApi.viewedBallot=readApiBallot(rows,category,profileId,id);
+      }else{
+        const ownId=editorApi.session.judgeId;
+        if(ownId&&!editorApi.dirty.has(profileId)){
+          const rows=await requestEditorApi('getMark',{hoso_id:profileId,bgk_id:ownId});
+          appState.evaluations[profileId]=readApiBallot(rows,category,profileId,ownId);
+        }
+        editorApi.viewedBallot=null;
+      }
       editorApi.viewedJudgeId=id;
       editorUI.mobilePanel='scoring';
     }finally{renderAll();}
@@ -437,7 +450,7 @@ async function showApiCategoryProfiles(){
     const category=getCategoryById(appState.selectedCategoryId);
     const mapped=await loadApiCategoryProfiles(category);
     const judgeId=editorApi.session.judgeId;
-    if(judgeId&&!isEditorAdminPreview()){
+    if(judgeId){
       const marks=await requestEditorApi('getMark',{bgk_id:judgeId});
       const ballots=mapped.filter(p=>!editorApi.dirty.has(p.id))
         .map(p=>[p.id,readApiBallot(marks,category,p.id,judgeId)]);
@@ -534,7 +547,7 @@ window.addEventListener('DOMContentLoaded',()=>{
       : rosterName||sessionName||(judgeId?'BGK '+judgeId:'');
     JUDGE_PANEL_DATA.judges=judgeId?[{id:judgeId,name:judgeName}]:[];
     editorApi.session={judgeId,name:judgeName,canViewJudgeBallots:admin};
-    await loadApiCategoryCounts(supported,admin?'':judgeId);
+    await loadApiCategoryCounts(supported,judgeId);
     updateEditorHeaderAccount(session,judgeName);
     renderAll();
     if(typeof openHandoffEntry==='function')await openHandoffEntry();

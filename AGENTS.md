@@ -25,6 +25,8 @@ Không tự push/deploy chỉ vì sửa code; thực hiện khi người dùng y
 - Khi đẩy bản bàn giao cho DEV, chạy `node scripts/build-editor-integration.cjs --handoff` và `node scripts/qa-editor-integration.cjs --handoff`. Bộ HTML/CSS/JavaScript tích hợp API nằm ở `handoff-editor-api/`. Cấu hình phiên Editor và API theo `docs/editor-api-integration.md`.
 - Mọi bản bàn giao đã tích hợp API cho DEV phải có template HTML riêng cho từng màn trong `pages/`. Dùng `index.html` làm khung chạy thử, dùng CSS và JavaScript/API chung trong `shared/`, cập nhật các template và phần gắn dữ liệu cùng nhau. Giữ bản demo chính riêng.
 
+- Mỗi lần tích hợp hoặc thay đổi API, rà soát toàn bộ bốn màn trong handoff-editor-api/pages/ (chọn hạng mục, danh sách hồ sơ, chấm điểm, kết quả) và đồng bộ các trang, index.html cùng mã gọi API và gắn dữ liệu trong shared/. Mỗi trang phải chạy được qua URL riêng trên Partner với phiên đăng nhập thật, các ID cần thiết và API dùng chung. Build lại và kiểm thử cả bốn màn, gồm điều hướng, quyền, lỗi API và lưu/xem lại phiếu theo phạm vi thay đổi. Bàn giao nguyên thư mục handoff-editor-api/ cho DEV; không chỉ gửi index.html. Nếu một trang đã tương thích thì kiểm thử lại trang đó, không sửa hình thức chỉ để tạo diff.
+
 ## Mô hình chấm 09.11.2026
 
 - Tham chiếu `docs/scoring-model.md` trước khi sửa nghiệp vụ. Cập nhật theo yêu cầu 13.11.2026: chỉ chọn điểm nguyên 1–5 cho từng tiêu chí, không có loại minh chứng, nguồn tham chiếu, nhận xét chung hoặc câu hỏi bổ sung; không áp dụng trần T1/T2/T3. Riêng mức 5 — Xuất sắc phải có giải trình (tối thiểu 3 ký tự sau khi bỏ khoảng trắng); mức 1–4 không yêu cầu. Giữ trung bình cộng quy đổi /100; tỷ lệ Hàng không và Chuyển đổi số là 70/30.
