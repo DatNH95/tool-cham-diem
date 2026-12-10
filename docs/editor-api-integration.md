@@ -2,6 +2,8 @@
 
 Bộ bàn giao nằm ở `handoff-editor-api/`. Tạo lại bằng `node scripts/build-editor-integration.cjs --handoff`. DEV phục vụ nguyên thư mục qua HTTP(S), giữ cấu trúc `pages/`, `shared/` và `assets/`. Gói dùng phiên đăng nhập và API của Editor để tải hồ sơ và lưu phiếu.
 
+Mỗi lần build tạo cùng một mã phiên bản cho `index.html` và cả bốn trang trong `pages/`. URL của CSS, JavaScript và template dùng mã này để tránh tải bản cũ từ cache. Khi cập nhật, DEV triển khai cả `pages/` và `shared/` cùng lúc. Nếu thấy lỗi khác phiên bản, kiểm tra lại các file của gói trên Partner trước khi chấm.
+
 ## Kết nối trên hệ thống
 
 Gói bàn giao đã cấu hình API phiên cùng origin tại `/api/travel_award.php?module=me`. Khi triển khai trên Partner, tool gọi API bằng phiên đăng nhập hiện tại. Phản hồi cần chứa thông tin phiên ở cấp ngoài cùng của JSON.

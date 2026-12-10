@@ -5,6 +5,9 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
 const handoff=process.argv.includes('--handoff');
 const root=path.resolve(handoff?'handoff-editor-api':'tmp/editor-integration');
 assert(!fs.readFileSync(path.join(root,'index.html'),'utf8').includes('src="shared/header-account.js"'));
+const versionTag=/<meta name="travel-awards-handoff-version" content="([a-f0-9]{16})">/;
+const release=handoff?fs.readFileSync(path.join(root,'index.html'),'utf8').match(versionTag)?.[1]:'';
+if(handoff)assert(release,'Handoff index has a generated release ID');
 const ballots=new Map();
 let fail=true;
 const codes=['DD-1','DD-2','DD-3','DD-4','DD-5'];
@@ -71,12 +74,24 @@ const codes=['DD-1','DD-2','DD-3','DD-4','DD-5'];
     if(!url.pathname.startsWith('/travel-awards/'))return route.fulfill({status:404});
     const file=path.join(root,url.pathname.slice('/travel-awards/'.length));
     if(!fs.existsSync(file))return route.fulfill({status:404});
+    if(handoff&&url.pathname.includes('/shared/'))assert.equal(q.get('v'),release);
+    if(handoff&&url.pathname.includes('/pages/')){
+     const body=fs.readFileSync(file,'utf8');
+     assert.equal(body.match(versionTag)?.[1],release);
+     assert(body.includes('shared/editor-api.js?v='+release));
+     if(route.request().resourceType()==='fetch'){
+      assert.equal(q.get('v'),release);
+      if(mode==='stale-page'&&url.pathname.endsWith('/cham-diem.html'))
+       return route.fulfill({contentType:'text/html',body:body.replace(versionTag,'')});
+     }
+    }
     return route.fulfill({path:file});
    });
    await page.goto('https://editor.test/travel-awards/index'+(mode==='unconfigured'?'?demo=1':''));
    const startupErrors={
     'non-json-session':'API phiên Editor (/editor/current-session) không trả JSON hợp lệ',
-    'non-json-api':'API getListHangMuc (/api/travel_award.php) không trả JSON hợp lệ'
+    'non-json-api':'API getListHangMuc (/api/travel_award.php) không trả JSON hợp lệ',
+    'stale-page':'Trang cham-diem không cùng phiên bản với gói bàn giao.'
    };
    if(startupErrors[mode]){
     await page.locator('#editor-api-status').getByText(startupErrors[mode],{exact:false}).waitFor();
@@ -130,6 +145,7 @@ const codes=['DD-1','DD-2','DD-3','DD-4','DD-5'];
   await open('bgk','101','unconfigured');
   await open('bgk','101','non-json-session');
   await open('bgk','101','non-json-api');
+  if(handoff)await open('bgk','101','stale-page');
   await open('bgk','103','roster-forbidden');
   const first=await open('bgk','101');
   assert.equal(await first.locator('.travel-account-name').textContent(),'BGK 101');
@@ -197,6 +213,6 @@ const codes=['DD-1','DD-2','DD-3','DD-4','DD-5'];
     assert.equal(await second.getByRole('heading',{name:'Đã hoàn tất phiếu chấm'}).count(),0);
   }
   assert.deepEqual(pageErrors,[]);
-  console.log('PASS: nested Editor route, embedded/configured session, missing session and non-JSON errors, API list/detail, draft, retry, judge isolation, and read-only admin.');
+  console.log('PASS: nested Editor route, embedded/configured session, missing session and non-JSON errors, API list/detail, draft, retry, judge isolation, read-only admin view, and mixed-release guard.');
  }finally{await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});

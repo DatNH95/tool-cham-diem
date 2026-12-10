@@ -13,6 +13,8 @@ for(const file of ['page-templates.js','page-bindings.js','editor-shell.js']){
   fs.copyFileSync(path.join(input,'shared',file),path.join(output,'shared',file));
 }
 const html=fs.readFileSync(path.join(input,'index.html'),'utf8')
+ .replace(/  <meta name="travel-awards-handoff-version" content="[^"]+">\r?\n/,'')
+ .replace(/\?v=[a-f0-9]{16}(?=")/g,'')
  .replace('  <meta name="travel-awards-editor-session-endpoint" content="/api/travel_award.php?module=me">\n','')
  .replace('<head>','<head>\n  <base href="/preview-api/">\n  <meta name="robots" content="noindex,nofollow">\n  <meta name="travel-awards-editor-session-endpoint" content="/preview-api/session">')
  .replace(/(href|src)="(shared\/(?:[^"]+\.css|scoring-model\.js|header-account\.js)|assets\/[^"]+)"/g,'$1="/$2"')

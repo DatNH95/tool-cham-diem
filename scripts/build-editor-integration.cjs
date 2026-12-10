@@ -1,5 +1,6 @@
 const fs=require('node:fs');
 const path=require('node:path');
+const crypto=require('node:crypto');
 const handoff=process.argv.includes('--handoff');
 const out=path.resolve(handoff?'handoff-editor-api':'tmp/editor-integration');
 fs.mkdirSync(path.join(out,'shared'),{recursive:true});
@@ -65,5 +66,22 @@ const css=fs.readFileSync('shared/travel-awards.css','utf8');
 for(const match of css.matchAll(/url\(['"]?(\.\.\/assets\/[^)'"]+)/g)){
   const source=path.resolve('shared',match[1]),dest=path.resolve(out,'shared',match[1]);
   if(fs.existsSync(source)){fs.mkdirSync(path.dirname(dest),{recursive:true});fs.copyFileSync(source,dest);}
+}
+
+if(handoff){
+  const pageFiles=['index.html',...['chon-hang-muc','danh-sach-ho-so','cham-diem','hoan-tat'].map(name=>'pages/'+name+'.html')];
+  const sharedFiles=fs.readdirSync(path.join(out,'shared'))
+    .filter(name=>/\.(js|css)$/.test(name)).sort().map(name=>'shared/'+name);
+  const digest=crypto.createHash('sha256');
+  for(const file of [...pageFiles,...sharedFiles])
+    digest.update(file+'\0').update(fs.readFileSync(path.join(out,file))).update('\0');
+  const version=digest.digest('hex').slice(0,16);
+  for(const file of pageFiles){
+    const target=path.join(out,file);
+    const html=fs.readFileSync(target,'utf8')
+      .replace('<head>','<head>\n  <meta name="travel-awards-handoff-version" content="'+version+'">')
+      .replace(/((?:href|src)="(?:\.\.\/)?shared\/[^"?]+\.(?:js|css))"/g,'$1?v='+version+'"');
+    fs.writeFileSync(target,html);
+  }
 }
 console.log(out);

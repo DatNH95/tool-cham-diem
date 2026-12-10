@@ -1,17 +1,23 @@
 const handoffPages = new Map();
 const handoffPagesUrl = new URL('../pages/', document.currentScript.src);
+const handoffVersion = document.querySelector('meta[name="travel-awards-handoff-version"]')?.content;
 const handoffPageNames = ['chon-hang-muc', 'danh-sach-ho-so', 'cham-diem', 'hoan-tat'];
 
 async function loadHandoffPages() {
   const pages = await Promise.all(handoffPageNames.map(async name => {
-    const response = await fetch(new URL(name + '.html', handoffPagesUrl), {
+    const url = new URL(name + '.html', handoffPagesUrl);
+    if(handoffVersion)url.searchParams.set('v',handoffVersion);
+    const response = await fetch(url, {
       credentials: 'same-origin',
       signal: AbortSignal.timeout(15000)
     });
     if (!response.ok) throw new Error('Không tải được giao diện: ' + name);
     const html = await response.text();
-    const markup = new DOMParser().parseFromString(html,'text/html')
-      .getElementById('editor-page-template')?.innerHTML ?? html;
+    const documentPage = new DOMParser().parseFromString(html,'text/html');
+    const pageVersion = documentPage.querySelector('meta[name="travel-awards-handoff-version"]')?.content;
+    if(handoffVersion && pageVersion!==handoffVersion)
+      throw new Error('Trang '+name+' không cùng phiên bản với gói bàn giao. Hãy đồng bộ pages và shared, rồi tải lại.');
+    const markup = documentPage.getElementById('editor-page-template')?.innerHTML ?? html;
     if (!markup.includes('{{')) throw new Error('Template giao diện không hợp lệ: ' + name);
     return [name, markup];
   }));
