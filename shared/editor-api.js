@@ -3,7 +3,7 @@ const editorApi = {
   endpoint: '/api/travel_award.php',
   session: null,
   judges: [],
-  rosterError: false,
+  rosterError: '',
   viewedJudgeId: '',
   viewedBallot: null,
   dirty: new Set(),
@@ -143,6 +143,21 @@ function readApiBallot(rows,category,profileId,judgeId) {
   return ballot;
 }
 
+async function loadApiJudgeRoster(){
+  try{
+    const roster=await requestEditorApi('getListBGK');
+    if(!Array.isArray(roster))throw Error('API getListBGK trả danh sách sai định dạng.');
+    editorApi.judges=roster.filter(j=>apiId(j.userid)&&String(j.status)==='1')
+      .map(j=>({id:apiId(j.userid),name:[apiText(j.firstname).trim(),apiText(j.lastname).trim()].filter(Boolean).join(' ')||'BGK '+apiId(j.userid)}));
+    editorApi.rosterError='';
+  }catch(error){
+    editorApi.rosterError=error instanceof Error?error.message:'Không thể kết nối API getListBGK.';
+  }
+}
+function retryApiJudgeRoster(){
+  return runEditorRequest(async()=>{await loadApiJudgeRoster();renderAll();});
+}
+
 function canSwitchApiJudge(){return editorApi.session?.canViewJudgeBallots===true;}
 function isEditorAdminPreview(){
   return canSwitchApiJudge()&&Boolean(editorApi.viewedJudgeId||!editorApi.session.judgeId);
@@ -161,15 +176,21 @@ function renderJudgePanel(profile){
   }).join('');
   const rosterDetails = roster
     ? `<details class="judge-council-details" data-workspace-detail="council"><summary>Xem danh sách ${editorApi.judges.length} BGK</summary><ul class="judge-council-roster">${roster}</ul></details>`
-    : `<p class="judge-council-note">${editorApi.rosterError?'Không tải được danh sách BGK từ hệ thống.':'Chưa có BGK đang hoạt động.'}</p>`;
+    : '<p class="judge-council-note">Chưa có BGK đang hoạt động.</p>';
+  const rosterStatus=editorApi.rosterError
+    ? `<div class="judge-council-note" role="status"><p>Không tải được danh sách BGK từ hệ thống.</p><p>${t(editorApi.rosterError)}</p><button type="button" class="editor-secondary" onclick="retryApiJudgeRoster()">Thử tải lại BGK</button></div>`
+    : rosterDetails;
   return `<section class="judge-council" aria-labelledby="judge-council-title"><div class="judge-council-heading"><div><h2 id="judge-council-title">Hội đồng chấm hồ sơ</h2><p>${t(profile.code)} · Phiếu riêng cho từng BGK</p></div></div>
-    ${rosterDetails}
+    ${rosterStatus}
+    ${canSwitchApiJudge()&&!currentJudgeId?'<p class="judge-council-note">Phiên Admin chưa có mã BGK. Partner cần cấp mã BGK cho tài khoản này để chấm phiếu cá nhân.</p>':''}
     <div class="judge-council-owner"><span>${admin?'Đang xem phiếu của':'Người chấm phiếu này'}</span><strong>${t(owner)}</strong>
     ${canSwitchApiJudge()?'<label>Chuyển BGK <select onchange="selectApiJudge(this.value)"><option value="">'+(currentJudgeId?'Phiếu của tôi':'Chọn BGK')+'</option>'+editorApi.judges.filter(j=>j.id!==currentJudgeId).map(j=>`<option value="${j.id}" ${j.id===editorApi.viewedJudgeId?'selected':''}>${t(j.name)}</option>`).join('')+'</select></label>':''}</div></section>`;
 }
 function renderEditorAdminBallot(category){
   const ballot=editorApi.viewedBallot,t=escapeHtml;
-  if(!editorApi.viewedJudgeId)return '<p>Chọn BGK để xem phiếu.</p>';
+  if(!editorApi.viewedJudgeId)return editorApi.rosterError
+    ? '<p>Hãy tải lại danh sách BGK trước khi chọn phiếu để xem.</p>'
+    : '<p>Chọn BGK để xem phiếu.</p>';
   if(!ballot||ballot.status==='unscored')return '<p>BGK này chưa có điểm cho hồ sơ.</p>';
   const score=computeJudgeScore(category,ballot);
   return `<div class="editor-admin-ballot"><p>${ballot.status==='completed'?'Đã hoàn tất':'Bản nháp'}${score?.complete?' · '+score.score100.toFixed(1)+'/100':''}</p><dl>${category.criteria.map(c=>`<div><dt>${t(c.code)} · ${t(c.name)}</dt><dd class="editor-admin-criterion-score">${ballot.scores[c.code]??'—'}/5</dd>${ballot.notes[c.code]?'<dd class="editor-admin-criterion-note">'+t(ballot.notes[c.code])+'</dd>':''}</div>`).join('')}</dl></div>`;
@@ -321,14 +342,7 @@ window.addEventListener('DOMContentLoaded',()=>{
     const categories=await requestEditorApi('getListHangMuc');
     const supported=AWARD_CATEGORIES.filter(c=>typeof categories?.[c.group]?.[c.id]==='string');
     if(!supported.length)throw Error('Không có hạng mục khớp với bộ tiêu chí.');
-    try {
-      const roster=await requestEditorApi('getListBGK');
-      if(!Array.isArray(roster))throw Error('Danh sách BGK không hợp lệ.');
-      editorApi.judges=roster.filter(j=>apiId(j.userid)&&String(j.status)==='1')
-        .map(j=>({id:apiId(j.userid),name:[apiText(j.firstname).trim(),apiText(j.lastname).trim()].filter(Boolean).join(' ')||'BGK '+apiId(j.userid)}));
-    } catch {
-      editorApi.rosterError=true;
-    }
+    await loadApiJudgeRoster();
     for(const c of supported){
       c.registrationLabel=c.name;
       c.name=categories[c.group][c.id];

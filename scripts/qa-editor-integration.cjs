@@ -37,7 +37,7 @@ const codes=['DD-1','DD-2','DD-3','DD-4','DD-5'];
     if(module==='getListHangMuc'&&mode==='non-json-api')return route.fulfill({body:'#IP:example',contentType:'text/plain'});
     if(module==='getListHangMuc')return send({'tru-cot':{'tru-cot-1':'Điểm đến du lịch của năm <2026>'}});
     if(module==='getListBGK'){
-     if(mode==='roster-forbidden')return route.fulfill({status:403});
+     if(mode==='roster-forbidden'&&apiRequests.filter(module=>module==='getListBGK').length===1)return route.fulfill({status:403});
      return send(['101','102'].map(userid=>({userid,status:'1',firstname:'BGK',lastname:userid,email:'excluded-judge@example.com'})));
     }
     if(module==='getListHoSo'||module==='getDetailHoSo'){
@@ -97,6 +97,9 @@ const codes=['DD-1','DD-2','DD-3','DD-4','DD-5'];
    assert.equal(await page.getByText('excluded@example.com').count(),0);
    if(mode==='roster-forbidden'){
     await page.getByText('Không tải được danh sách BGK từ hệ thống.').waitFor();
+    await page.getByText(/getListBGK.*HTTP 403/).waitFor();
+    await page.getByRole('button',{name:'Thử tải lại BGK'}).click();
+    await page.getByText('Xem danh sách 2 BGK',{exact:true}).waitFor();
     for(const code of codes)await page.evaluate(code=>selectCriterionScore(code,4),code);
     await page.locator('[data-editor-criterion="DD-1"]').click();
     await page.locator('#editor-reason-input').fill('Ghi chú kiểm thử');
@@ -152,6 +155,7 @@ const codes=['DD-1','DD-2','DD-3','DD-4','DD-5'];
   await admin.locator('.travel-account summary').click();
   assert.equal(await admin.locator('.travel-account-name').innerText(),'admin.test');
   assert.equal(await admin.locator('.travel-account-role').innerText(),'Admin');
+  await admin.getByText(/Phiên Admin chưa có mã BGK/).waitFor();
   await admin.getByLabel('Chuyển BGK').selectOption('101');
   await admin.getByText('Đã hoàn tất · 80.0/100',{exact:true}).waitFor();
   await admin.getByLabel('Chuyển BGK').selectOption('102');
