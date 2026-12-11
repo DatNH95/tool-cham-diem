@@ -67,6 +67,11 @@ async function fetchEditorJson(url, label, timeoutMs, options = {}) {
   }
 }
 
+function getAdminAccountName(session) {
+  const email=apiText(session.email).trim();
+  return session.role==='admin'&&/^[^\s@]+@[^\s@]+$/.test(email)?email.split('@')[0]:'';
+}
+
 function updateEditorHeaderAccount(session,name) {
   const configured=apiText(session.logoutUrl).trim()||
     document.querySelector('meta[name="travel-awards-editor-logout-url"]')?.content.trim();
@@ -79,9 +84,7 @@ function updateEditorHeaderAccount(session,name) {
     }catch{}
   }
   const role=session.role==='admin'?'admin':editorApi.session.judgeId?'bgk':'';
-  const email=apiText(session.email).trim();
-  const username=role==='admin'&&/^[^\s@]+@[^\s@]+$/.test(email)?email.split('@')[0]:'';
-  setTravelHeaderAccount(username||name,'Đăng xuất',logout,role);
+  setTravelHeaderAccount(getAdminAccountName(session)||name,'Đăng xuất',logout,role);
 }
 
 async function loadEditorSession() {
@@ -143,6 +146,15 @@ async function runEditorRequest(action, retryable = true) {
   finally{clearTimeout(slowNotice);app.inert=false;editorApi.busy=false;}
 }
 
+function decodeProfileText(value) {
+  return apiText(value).replace(/&(?:#[0-9]+|#x[0-9a-f]+|[a-z][a-z0-9]+);/gi, entity => {
+    const decoder = document.createElement('textarea');
+    // Decode only a matched entity. The profile renderers escape the resulting plain text.
+    decoder.innerHTML = entity;
+    return decoder.value;
+  });
+}
+
 function mapEditorProfile(row,category) {
   const id=apiId(row.id);
   if(!id||row.category_code!==category.id)throw Error('Mã hồ sơ hoặc hạng mục không khớp.');
@@ -151,15 +163,15 @@ function mapEditorProfile(row,category) {
   function sections(prefix,titles,label){
     return Object.entries(form).filter(([key,value])=>new RegExp('^'+prefix+'_\\d+$').test(key)&&apiText(value).trim())
       .sort(([a],[b])=>Number(a.split('_')[1])-Number(b.split('_')[1]))
-      .map(([key,content])=>{const i=Number(key.split('_')[1]);return {title:titles?.[i]||label+' '+(i+1),content};});
+      .map(([key,content])=>{const i=Number(key.split('_')[1]);return {title:titles?.[i]||label+' '+(i+1),content:decodeProfileText(content)};});
   }
-  return {id,sourceId:id,categoryId:category.id,code:'HS-'+id,title:apiText(row.nomination_name)||'HS-'+id,
-    dataSource:'editor-api',organization:apiText(form.entity_name||form.authority),
-    summary:apiText(form.introduction),achievements:apiText(form.achievements),differentiation:apiText(form.differentiators),
+  return {id,sourceId:id,categoryId:category.id,code:'HS-'+id,title:decodeProfileText(row.nomination_name)||'HS-'+id,
+    dataSource:'editor-api',organization:decodeProfileText(form.entity_name||form.authority),
+    summary:decodeProfileText(form.introduction),achievements:decodeProfileText(form.achievements),differentiation:decodeProfileText(form.differentiators),
     operationalData:sections('professional',labels.fields,'Thông tin chuyên môn'),
     criterionNarratives:sections('narrative',labels.narratives,'Nội dung báo cáo'),
-    address:apiText(form.address),location:apiText(form.address),website:apiText(form.website),
-    fanpage:apiText(form.social_url),representative:apiText(form.authority),registeredAt:apiText(row.created_at),
+    address:decodeProfileText(form.address),location:decodeProfileText(form.address),website:apiText(form.website),
+    fanpage:apiText(form.social_url),representative:decodeProfileText(form.authority),registeredAt:apiText(row.created_at),
     evidenceFolderUrl:apiText(form.dossier_link),gallery:[],attachments:[]};
 }
 
@@ -436,7 +448,7 @@ async function startEditor(){
     const sessionName=apiText(session.name).trim();
     const rosterName=editorApi.judges.find(j=>j.id===judgeId)?.name;
     const judgeName=session.role==='admin'
-      ? sessionName||'Admin Ban tổ chức'
+      ? sessionName||getAdminAccountName(session)||'Admin Ban tổ chức'
       : rosterName||sessionName||(judgeId?'BGK '+judgeId:'');
     JUDGE_PANEL_DATA.judges=judgeId?[{id:judgeId,name:judgeName}]:[];
     editorApi.session={judgeId,name:judgeName,canViewJudgeBallots:admin};

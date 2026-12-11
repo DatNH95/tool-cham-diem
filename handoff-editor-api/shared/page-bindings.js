@@ -62,7 +62,9 @@ function exportApiCategoryBallots(){
   if(!profiles.length)return;
   const criteria=category.criteria.map(criterion=>criterion.code);
   const names=new Map(editorApi.judges.map(judge=>[judge.id,judge.name]));
-  const summary=[['Mã hồ sơ','Tên hồ sơ','Mã BGK','Tên BGK','Trạng thái phiếu',...criteria,'Điểm cá nhân /100']];
+  const {judgeId:adminJudgeId,name:adminName}=editorApi.session;
+  if(adminJudgeId&&!names.has(adminJudgeId))names.set(adminJudgeId,adminName);
+  const summary=[['Mã hồ sơ','Tên hồ sơ','Mã BGK','Tên BGK','Trạng thái phiếu',...criteria,'Điểm cá nhân /100','Giải trình điểm 5']];
   const raw=[['Mã hồ sơ','Tên hồ sơ','Mã BGK','Tên BGK','Mã tiêu chí','Điểm','Giải trình','Trạng thái API','Cập nhật (Unix)']];
   let processed=0;
   return runEditorRequest(async()=>{
@@ -80,15 +82,17 @@ function exportApiCategoryBallots(){
         byJudge.get(judgeId).push(row);
       }
       for(const [judgeId,marks] of byJudge){
-        const identity=[profile.code,profile.title,judgeId,names.get(judgeId)||''];
+        const identity=[profile.code,profile.title,judgeId,names.get(judgeId)||`BGK ${judgeId}`];
+        const explanations=marks.filter(row=>Number(row.score)===5&&criteria.includes(row.type)&&apiText(row.explanation).trim())
+          .map(row=>`${row.type} — ${row.explanation.trim()}`).join('\n');
         try{
           const ballot=readApiBallot(marks,category,profile.id,judgeId);
           const completed=ballot.status==='completed';
           const label=completed?'Đã chấm':ballot.status==='draft'?'Bản nháp':'Cần đối soát';
           const total=completed?computeJudgeScore(category,ballot).score100:null;
-          summary.push([...identity,label,...criteria.map(code=>ballot.scores[code]),total]);
+          summary.push([...identity,label,...criteria.map(code=>ballot.scores[code]),total,explanations||null]);
         }catch{
-          summary.push([...identity,'Cần đối soát']);
+          summary.push([...identity,'Cần đối soát',...criteria.map(()=>null),null,explanations||null]);
         }
         for(const row of marks){
           const score=Number(row.score);

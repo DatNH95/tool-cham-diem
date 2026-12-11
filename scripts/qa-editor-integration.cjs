@@ -12,12 +12,25 @@ if(handoff)assert(release,'Handoff index has a generated release ID');
 const ballots=new Map();
 let fail=true;
 const codes=['DD-1','DD-2','DD-3','DD-4','DD-5'];
+const profileTitle='Hồ sơ "kiểm thử" & Đ';
+const profileDescription='Mô tả hồ sơ <span id=entity-probe> & nội dung';
+async function downloadCategoryWorkbook(page){
+ const downloadReady=page.waitForEvent('download');
+ await page.getByRole('button',{name:'Xuất Excel',exact:true}).click();
+ const download=await downloadReady;
+ assert.equal(download.suggestedFilename(),'travel-awards-tru-cot-1.xlsx');
+ const zipModule=fs.readFileSync(path.join(root,'shared/jszip.js'));
+ const {default:JSZip}=await import('data:text/javascript;base64,'+zipModule.toString('base64'));
+ const workbook=await JSZip.loadAsync(fs.readFileSync(await download.path()),{checkCRC32:true});
+ return {download,summary:await workbook.file('xl/worksheets/sheet1.xml').async('string'),
+   raw:await workbook.file('xl/worksheets/sheet2.xml').async('string')};
+}
 (async()=>{
  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_PATH||'C:/Program Files/Google/Chrome/Application/chrome.exe'});
  try{
   async function open(role,judgeId,mode='embedded'){
    const page=await browser.newPage();
-   const session = {role,judgeId,name:mode==='id-only'?'':'Người chấm '+judgeId,canViewJudgeBallots:role==='admin',logoutUrl:'/editor/logout'};
+   const session = {role,judgeId,name:['id-only','admin-email-only'].includes(mode)?'':'Người chấm '+judgeId,canViewJudgeBallots:role==='admin',logoutUrl:'/editor/logout'};
    if(role==='admin')session.email='admin.test@example.test';
    if(mode==='roster-forbidden'){
     session.userid=session.judgeId;
@@ -49,8 +62,8 @@ const codes=['DD-1','DD-2','DD-3','DD-4','DD-5'];
      return send(['101','102'].map(userid=>({userid,status:'1',firstname:'BGK',lastname:userid,email:'excluded-judge@example.com'})));
     }
     if(module==='getListHoSo'||module==='getDetailHoSo'){
-     const row={id:'1357',category_code:'tru-cot-1',nomination_name:'Hồ sơ kiểm thử'};
-     return send(module==='getListHoSo'?[row]:{...row,form_data:{introduction:'Mô tả hồ sơ',dossier_link:'https://example.com/evidence',representative_email:'excluded@example.com'}});
+     const row={id:'1357',category_code:'tru-cot-1',nomination_name:'Hồ sơ &quot;kiểm thử&quot; &#38; &#x110;'};
+     return send(module==='getListHoSo'?[row]:{...row,form_data:{introduction:'Mô tả hồ sơ &lt;span id=entity-probe&gt; &amp; nội dung',dossier_link:'https://example.com/evidence',representative_email:'excluded@example.com'}});
     }
     if(module==='getMark'){
      const id=q.get('bgk_id');
@@ -142,8 +155,10 @@ const codes=['DD-1','DD-2','DD-3','DD-4','DD-5'];
     return;
    }
    if(handoff&&role==='bgk')assert.equal(await page.getByRole('button',{name:'Xuất Excel',exact:true}).count(),0);
+   await page.getByRole('heading',{name:profileTitle,exact:true}).waitFor();
    await page.getByRole('button',{name:/Mở phiếu chấm|Xem lại phiếu|Tiếp tục chấm/}).first().click();
-   await page.getByText('Mô tả hồ sơ',{exact:true}).waitFor();
+   await page.getByText(profileDescription,{exact:true}).waitFor();
+   assert.equal(await page.locator('#entity-probe').count(),0);
    assert.equal(await page.getByText('excluded@example.com').count(),0);
    if(mode==='roster-forbidden'){
     await page.getByText('Không tải được danh sách BGK từ hệ thống.').waitFor();
@@ -224,23 +239,28 @@ const codes=['DD-1','DD-2','DD-3','DD-4','DD-5'];
   assert.deepEqual(await retryProgress.locator('.judge-council-state').allTextContents(),['Đã chấm','Bản nháp']);
   await retryProgress.close();
   if(handoff){
+   const completed=ballots.get('101');
+   ballots.set('101',completed.map((row,index)=>index<2?{
+     ...row,score:'5',explanation:index===0?'Có số liệu & minh chứng':'=SUM(1,2) < & >'
+   }:row));
+   ballots.set('105',[{product_id:'1357',judge_account_id:'105',type:'DD-1',score:'1',status:'2'}]);
    await admin.getByRole('button',{name:/Danh sách hồ sơ/}).click();
-   const downloadReady=admin.waitForEvent('download');
-   await admin.getByRole('button',{name:'Xuất Excel',exact:true}).click();
-   const download=await downloadReady;
-   assert.equal(download.suggestedFilename(),'travel-awards-tru-cot-1.xlsx');
-   const zipModule=fs.readFileSync(path.join(root,'shared/jszip.js'));
-   const {default:JSZip}=await import('data:text/javascript;base64,'+zipModule.toString('base64'));
-   const workbook=await JSZip.loadAsync(fs.readFileSync(await download.path()),{checkCRC32:true});
-   const summary=await workbook.file('xl/worksheets/sheet1.xml').async('string');
-   const raw=await workbook.file('xl/worksheets/sheet2.xml').async('string');
-   assert.match(summary,/>Đã chấm<.*<v>80<\/v>/);
-   assert.match(summary,/>Bản nháp<.*<v>4<\/v><\/c><c\/><c\/><c\/><c\/><c\/>/);
+   const {download,summary,raw}=await downloadCategoryWorkbook(admin);
+   assert.match(summary,/>Giải trình điểm 5</);
+   assert.match(summary,/>Hồ sơ "kiểm thử" &amp; Đ</);
+   assert.match(summary,/>Đã chấm<.*<v>88<\/v>/);
+   assert.match(summary,/<c t="inlineStr" s="1"><is><t xml:space="preserve">DD-1 — Có số liệu &amp; minh chứng\nDD-2 — =SUM\(1,2\) &lt; &amp; &gt;<\/t>/);
+   assert.match(summary,/>Bản nháp<.*<v>4<\/v><\/c>(?:<c\/>){6}<\/row>/);
    assert.match(raw,/<c t="inlineStr"><is><t xml:space="preserve">=SUM\(1,2\) &lt; &amp; &gt;<\/t>/);
+   assert.doesNotMatch(summary,/<f[ >]/);
    assert.doesNotMatch(raw,/<f[ >]/);
+   for(const sheet of [summary,raw])assert.match(sheet,/>105<\/t><\/is><\/c><c[^>]*><is><t[^>]*>BGK 105</);
+   if(process.env.EDITOR_QA_WORKBOOK)await download.saveAs(process.env.EDITOR_QA_WORKBOOK);
+   ballots.set('101',completed);
+   ballots.delete('105');
   }
   ballots.delete('102');
-  const adminScorer=await open('admin','104','endpoint');
+  const adminScorer=await open('admin','104','admin-email-only');
   for(const code of codes)await adminScorer.evaluate(code=>selectCriterionScore(code,4),code);
   await adminScorer.locator('[data-editor-criterion="DD-1"]').click();
   await adminScorer.locator('#editor-reason-input').fill('Ghi chú kiểm thử');
@@ -255,6 +275,11 @@ const codes=['DD-1','DD-2','DD-3','DD-4','DD-5'];
   await adminScorer.getByText('Đã lưu phiếu vào hệ thống.',{exact:true}).waitFor();
   assert.equal(ballots.get('104')[0].judge_account_id,'104');
   assert.equal(ballots.get('101')[0].judge_account_id,'101');
+  if(handoff){
+   await adminScorer.getByRole('button',{name:/Danh sách hồ sơ/i}).click();
+   const {summary,raw}=await downloadCategoryWorkbook(adminScorer);
+   for(const sheet of [summary,raw])assert.match(sheet,/>104<\/t><\/is><\/c><c[^>]*><is><t[^>]*>admin\.test</);
+  }
   await second.locator('.travel-account summary').click();
   assert.equal(await second.locator('.travel-account-name').innerText(),'BGK 102');
   assert.equal(await second.locator('.travel-account-role').innerText(),'BGK');
@@ -265,7 +290,7 @@ const codes=['DD-1','DD-2','DD-3','DD-4','DD-5'];
     await reopened.goto(rootUrl+'chon-hang-muc.html');
     await reopened.getByRole('heading',{name:'Chọn hạng mục giải thưởng cần chấm'}).waitFor();
     await reopened.goto(rootUrl+'danh-sach-ho-so.html?hangmuc_id=tru-cot-1');
-    await reopened.getByRole('heading',{name:'Hồ sơ kiểm thử'}).waitFor();
+    await reopened.getByRole('heading',{name:profileTitle,exact:true}).waitFor();
     await reopened.goto(rootUrl+'cham-diem.html?hangmuc_id=tru-cot-1&hoso_id=1357');
     await reopened.locator('[data-score="4"]').waitFor();
     assert(await reopened.locator('[data-score="4"]').isDisabled());

@@ -1,5 +1,5 @@
 {
-  "ignoreCommand": "test \"$(git log -1 --format=%s)\" = 'Sync Editor handoff 2026-12-11 without Vercel'",
+  "ignoreCommand": "git log -1 --format=%B | grep -Fxq 'Editor-Handoff-Only: true'",
   "rewrites": [
     { "source": "/preview-api", "destination": "/preview-api/index.html" }
   ]
