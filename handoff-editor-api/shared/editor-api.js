@@ -223,6 +223,24 @@ const apiId = value => /^\d+$/.test(String(value ?? '')) ? String(value) : '';
 const apiText = value => typeof value === 'string' ? value : '';
 const editorReadCacheMs = 30_000;
 const editorRequestGapMs = 300;
+const editorStartupSpreadMs = 400;
+const editorCouncilCacheMs = 12_000;
+const editorRequestLock = 'travel-awards:partner-api';
+const editorRequestDeadlineKey = editorRequestLock + ':not-before';
+
+function editorRequestDeadline() {
+  try {
+    const sharedDeadline = Number(localStorage.getItem(editorRequestDeadlineKey));
+    return Math.max(editorApi.nextRequestAt, Number.isFinite(sharedDeadline) ? sharedDeadline : 0);
+  } catch {
+    return editorApi.nextRequestAt;
+  }
+}
+
+function paceEditorRequests(gapMs) {
+  editorApi.nextRequestAt = Math.max(editorRequestDeadline(), Date.now() + gapMs);
+  try {localStorage.setItem(editorRequestDeadlineKey, String(editorApi.nextRequestAt));} catch {}
+}
 
 function getApiStorageStatus(profileId, record) {
   if (!editorApi.session?.judgeId) return 'Editor chưa truyền mã BGK để lưu phiếu.';
@@ -238,7 +256,7 @@ async function readEditorJson(response, endpoint, label) {
   if (response.status === 429 || response.status >= 500) {
     const retryAfter = response.headers.get('Retry-After');
     const waitMs = /^\d+$/.test(retryAfter || '') ? Number(retryAfter) * 1000 : Date.parse(retryAfter) - Date.now();
-    editorApi.nextRequestAt = performance.now() + Math.max(1000, Number.isFinite(waitMs) ? waitMs : 0);
+    paceEditorRequests(Math.max(1000, Number.isFinite(waitMs) ? waitMs : 0));
     throw Error(`${label} đang bận (HTTP ${response.status}). Vui lòng thử lại.`);
   }
   if (!response.ok) throw Error(`${label} (${path}) trả HTTP ${response.status}. Vui lòng liên hệ DEV.`);
@@ -251,23 +269,27 @@ async function readEditorJson(response, endpoint, label) {
   }
 }
 
-async function fetchEditorJson(url, label, timeoutMs, options = {}) {
-  const delay = editorApi.nextRequestAt - performance.now();
-  if (delay > 0) await new Promise(resolve => setTimeout(resolve, delay));
-  try {
-    const response = await fetch(url, {
-      credentials:'same-origin', cache:'no-store', headers:{Accept:'application/json'},
-      signal:AbortSignal.timeout(timeoutMs), ...options
-    });
-    return await readEditorJson(response, url, label);
-  } catch (error) {
-    if (error?.name === 'TimeoutError' || error?.name === 'AbortError')
-      throw Error(`${label} phản hồi quá lâu. Vui lòng thử lại.`);
-    if (error?.name === 'TypeError') throw Error(`Không kết nối được ${label}. Vui lòng thử lại.`);
-    throw error;
-  } finally {
-    editorApi.nextRequestAt = Math.max(editorApi.nextRequestAt, performance.now() + editorRequestGapMs);
+async function fetchEditorJson(url, label, timeoutMs, options = {}, gapMs = editorRequestGapMs) {
+  async function send() {
+    while (Date.now() < editorRequestDeadline()) {
+      await new Promise(resolve => setTimeout(resolve, Math.min(30_000, editorRequestDeadline() - Date.now())));
+    }
+    try {
+      const response = await fetch(url, {
+        credentials:'same-origin', cache:'no-store', headers:{Accept:'application/json'},
+        signal:AbortSignal.timeout(timeoutMs), ...options
+      });
+      return await readEditorJson(response, url, label);
+    } catch (error) {
+      if (error?.name === 'TimeoutError' || error?.name === 'AbortError')
+        throw Error(`${label} phản hồi quá lâu. Vui lòng thử lại.`);
+      if (error?.name === 'TypeError') throw Error(`Không kết nối được ${label}. Vui lòng thử lại.`);
+      throw error;
+    } finally {
+      paceEditorRequests(gapMs);
+    }
   }
+  return navigator.locks?.request ? navigator.locks.request(editorRequestLock, send) : send();
 }
 
 function getAdminAccountName(session) {
@@ -311,12 +333,12 @@ async function loadEditorSession() {
   return fetchEditorJson(url, 'API phiên Editor', 15000, {redirect:'error'});
 }
 
-async function requestEditorApi(module, params={}, form) {
+async function requestEditorApi(module, params={}, form, gapMs) {
   const url = new URL(editorApi.endpoint, location.href);
   url.searchParams.set('module', module);
   for (const [key,value] of Object.entries(params)) url.searchParams.set(key,value);
   const result = await fetchEditorJson(url, `API ${module}`, 20000,
-    form ? {method:'POST',body:form,redirect:'error'} : undefined);
+    form ? {method:'POST',body:form,redirect:'error'} : undefined, gapMs);
   if (![0,'0'].includes(result?.error)) throw Error('Hệ thống từ chối yêu cầu.');
   return result.data;
 }
@@ -336,7 +358,7 @@ async function runEditorRequest(action, retryable = true) {
   app.inert=true;
   status.textContent='Đang kết nối hệ thống…';
   const slowNotice=setTimeout(()=>{
-    status.textContent='Partner phản hồi chậm. Tool đang chờ dữ liệu…';
+    if(status.textContent==='Đang kết nối hệ thống…')status.textContent='Đang chờ Partner trả dữ liệu…';
   },4500);
   try {await action();status.textContent='';}
   catch(error){
@@ -429,14 +451,27 @@ async function readApiCouncilProgress(category, profileId){
     const judgeIds=new Set(rows.filter(row=>apiId(row.product_id)===profileId)
       .map(row=>apiId(row.judge_account_id)).filter(Boolean));
     const states=new Map();
+    const ballots=new Map();
     for(const judgeId of judgeIds){
-      try {states.set(judgeId,readApiBallot(rows,category,profileId,judgeId).status);}
+      try {
+        const ballot=readApiBallot(rows,category,profileId,judgeId);
+        ballots.set(judgeId,ballot);
+        states.set(judgeId,ballot.status);
+      }
       catch {states.set(judgeId,'unknown');}
     }
-    return {profileId,states};
+    return {profileId,states,ballots,loadedAt:performance.now()};
   } catch {
     return {profileId,states:null};
   }
+}
+async function loadApiProfileBallot(category, profileId, judgeId, progress){
+  if(progress?.profileId===profileId&&performance.now()-progress.loadedAt<editorCouncilCacheMs){
+    const cached=progress.ballots.get(judgeId);
+    if(cached)return {...cached,scores:{...cached.scores},notes:{...cached.notes}};
+  }
+  const rows=await requestEditorApi('getMark',{hoso_id:profileId,bgk_id:judgeId});
+  return readApiBallot(rows,category,profileId,judgeId);
 }
 function retryApiCouncilProgress(){
   if(!canSwitchApiJudge()||appState.currentStep!==3)return;
@@ -489,13 +524,11 @@ function selectApiJudge(id){
     const category=getCategoryById(appState.selectedCategoryId),profileId=appState.selectedProfileId;
     try{
       if(id){
-        const rows=await requestEditorApi('getMark',{hoso_id:profileId,bgk_id:id});
-        editorApi.viewedBallot=readApiBallot(rows,category,profileId,id);
+        editorApi.viewedBallot=await loadApiProfileBallot(category,profileId,id,editorApi.councilProgress);
       }else{
         const ownId=editorApi.session.judgeId;
         if(ownId&&!editorApi.dirty.has(profileId)){
-          const rows=await requestEditorApi('getMark',{hoso_id:profileId,bgk_id:ownId});
-          appState.evaluations[profileId]=readApiBallot(rows,category,profileId,ownId);
+          appState.evaluations[profileId]=await loadApiProfileBallot(category,profileId,ownId,editorApi.councilProgress);
         }
         editorApi.viewedBallot=null;
       }
@@ -582,13 +615,13 @@ async function showApiProfile(id){
       if(detail.id!==id)throw Error('API trả sai hồ sơ.');
       const adminPreview=isEditorAdminPreview();
       const judgeId=adminPreview?editorApi.viewedJudgeId:editorApi.session.judgeId;
+      const progress=canSwitchApiJudge()?await readApiCouncilProgress(category,id):null;
       if(judgeId&&(adminPreview||!editorApi.dirty.has(id))){
-        const rows=await requestEditorApi('getMark',{hoso_id:id,bgk_id:judgeId});
-        const ballot=readApiBallot(rows,category,id,judgeId);
+        const ballot=await loadApiProfileBallot(category,id,judgeId,progress);
         if(adminPreview)editorApi.viewedBallot=ballot;
         else appState.evaluations[id]=ballot;
       }
-      editorApi.councilProgress=canSwitchApiJudge()?await readApiCouncilProgress(category,id):null;
+      editorApi.councilProgress=progress;
       profiles[index]=detail;
       apiOpenProfile(id);
     }catch(error){renderAll();throw error;}
@@ -620,7 +653,10 @@ function saveApiBallot(final){
     record.status=final?'completed':'draft';
     editorApi.dirty.delete(profile.id);
     const progress=editorApi.councilProgress;
-    if(progress?.profileId===profile.id)progress.states?.set(editorApi.session.judgeId,record.status);
+    if(progress?.profileId===profile.id){
+      progress.states?.set(editorApi.session.judgeId,record.status);
+      progress.ballots?.delete(editorApi.session.judgeId);
+    }
     if(final)apiGoToStep(4);
     else if(progress?.states)renderAll();
     else updateEditorSummary();
@@ -668,5 +704,6 @@ window.addEventListener('DOMContentLoaded',()=>{
   document.getElementById('editor-api-retry').addEventListener('click',()=>{
     if(editorApi.retryRead)void runEditorRequest(editorApi.retryRead);
   });
+  editorApi.nextRequestAt=Date.now()+Math.floor(Math.random()*editorStartupSpreadMs);
   void runEditorRequest(startEditor);
 });

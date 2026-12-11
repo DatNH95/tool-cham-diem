@@ -28,8 +28,11 @@ async function downloadCategoryWorkbook(page){
 (async()=>{
  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_PATH||'C:/Program Files/Google/Chrome/Application/chrome.exe'});
  try{
-  async function open(role,judgeId,mode='embedded'){
-   const page=await browser.newPage();
+  const observedApi=new WeakMap();
+  const sharedRequestTimes=[];
+  let sharedInFlight=0,peakSharedInFlight=0;
+  async function open(role,judgeId,mode='embedded',context){
+   const page=context?await context.newPage():await browser.newPage();
    const session = {role,judgeId,name:['id-only','admin-email-only'].includes(mode)?'':'Người chấm '+judgeId,canViewJudgeBallots:role==='admin',logoutUrl:'/editor/logout'};
    if(role==='admin')session.email='admin.test@example.test';
    if(mode==='roster-forbidden'){
@@ -38,6 +41,8 @@ async function downloadCategoryWorkbook(page){
    }
    const apiRequests=[];
    const apiRequestTimes=[];
+   const requestDetails=[];
+   observedApi.set(page,requestDetails);
    let progressReads=0;
    let marksUnavailableAt;
    page.on('pageerror',e=>pageErrors.push(e.message));
@@ -54,6 +59,13 @@ async function downloadCategoryWorkbook(page){
      assert.equal(url.pathname,'/api/travel_award.php');
      apiRequests.push(module);
      apiRequestTimes.push(performance.now());
+     requestDetails.push({module,judgeId:q.get('bgk_id'),profileId:q.get('hoso_id'),time:performance.now()});
+     if(mode==='shared-tabs'){
+      sharedRequestTimes.push(performance.now());
+      peakSharedInFlight=Math.max(peakSharedInFlight,++sharedInFlight);
+      await new Promise(resolve=>setTimeout(resolve,120));
+      sharedInFlight--;
+     }
     }
     if(module==='getListHangMuc'&&mode==='non-json-api')return route.fulfill({body:'#IP:example',contentType:'text/plain'});
     if(module==='getListHangMuc')return send({'tru-cot':{'tru-cot-1':'Điểm đến du lịch của năm <2026>'}});
@@ -63,7 +75,8 @@ async function downloadCategoryWorkbook(page){
     }
     if(module==='getListHoSo'||module==='getDetailHoSo'){
      const row={id:'1357',category_code:'tru-cot-1',nomination_name:'Hồ sơ &quot;kiểm thử&quot; &#38; &#x110;'};
-     return send(module==='getListHoSo'?[row]:{...row,form_data:{introduction:'Mô tả hồ sơ &lt;span id=entity-probe&gt; &amp; nội dung',dossier_link:'https://example.com/evidence',representative_email:'excluded@example.com'}});
+     if(module==='getListHoSo')return send(mode==='export-pacing'?[row,{...row,id:'1358',nomination_name:'Hồ sơ thứ hai'}]:[row]);
+     return send({...row,form_data:{introduction:'Mô tả hồ sơ &lt;span id=entity-probe&gt; &amp; nội dung',dossier_link:'https://example.com/evidence',representative_email:'excluded@example.com'}});
     }
     if(module==='getMark'){
      const id=q.get('bgk_id');
@@ -76,10 +89,11 @@ async function downloadCategoryWorkbook(page){
       assert(performance.now()-marksUnavailableAt>=950,'Retry waits for Partner');
      }
      if(id===null){
-      assert.equal(q.get('hoso_id'),'1357');
+      const profileId=q.get('hoso_id');
+      assert(profileId==='1357'||(mode==='export-pacing'&&profileId==='1358'));
       progressReads++;
       if(mode==='progress-forbidden'&&progressReads===1)return route.fulfill({status:403});
-      return send(Array.from(ballots.values()).flat());
+      return send(Array.from(ballots.values()).flat().filter(row=>row.product_id===profileId));
      }
      return send(ballots.get(id)||[]);
     }
@@ -95,7 +109,7 @@ async function downloadCategoryWorkbook(page){
      return send(null);
     }
     if(url.pathname==='/travel-awards/index'){
-     const sessionMarkup=mode==='unconfigured'?'':['embedded','non-json-api','roster-forbidden','id-only'].includes(mode)
+     const sessionMarkup=mode==='unconfigured'?'':['embedded','non-json-api','roster-forbidden','id-only','shared-tabs'].includes(mode)
       ?'<script type="application/json" id="travel-awards-editor-session">'+JSON.stringify(session)+'</script>'
       :'<meta name="travel-awards-editor-session-endpoint" content="/editor/current-session">';
      const html=fs.readFileSync(path.join(root,'index.html'),'utf8');
@@ -134,6 +148,7 @@ async function downloadCategoryWorkbook(page){
    await page.getByRole('button',{name:/Điểm đến du lịch của năm/}).first().waitFor();
    assert(await page.getByText('Điểm đến du lịch của năm <2026>',{exact:true}).count());
    assert.deepEqual(apiRequests,['getListHangMuc','getListBGK']);
+   if(mode==='shared-tabs')return page;
    if(handoff&&mode==='unconfigured'){
     await page.getByText('0/1 hoàn tất',{exact:true}).waitFor();
     await page.getByText('Mở để tải hồ sơ',{exact:true}).waitFor();
@@ -192,6 +207,12 @@ async function downloadCategoryWorkbook(page){
    return page;
   }
   const pageErrors=[];
+  const sharedBrowser=await browser.newContext();
+  await Promise.all([open('bgk','101','shared-tabs',sharedBrowser),open('bgk','101','shared-tabs',sharedBrowser)]);
+  assert.equal(sharedRequestTimes.length,4);
+  assert.equal(peakSharedInFlight,1,'Tabs share a single Partner request at a time');
+  assert(sharedRequestTimes.slice(1).every((time,index)=>time-sharedRequestTimes[index]>=370),'Both tabs share the cooldown after a response');
+  await sharedBrowser.close();
   await open('bgk','101','unconfigured');
   await open('bgk','101','non-json-session');
   await open('bgk','101','non-json-api');
@@ -228,8 +249,10 @@ async function downloadCategoryWorkbook(page){
   await admin.getByText(/Phiên Admin chưa có mã BGK/).waitFor();
   await admin.getByLabel('Chuyển BGK').selectOption('101');
   await admin.getByText('Đã hoàn tất · 80.0/100',{exact:true}).waitFor();
+  assert(!observedApi.get(admin).some(request=>request.module==='getMark'&&request.judgeId==='101'));
   await admin.getByLabel('Chuyển BGK').selectOption('102');
   await admin.getByText('BGK này chưa có điểm cho hồ sơ.',{exact:true}).waitFor();
+  assert(observedApi.get(admin).some(request=>request.module==='getMark'&&request.judgeId==='102'));
   assert.equal(await admin.locator('#editor-complete').count(),0);
   ballots.set('102',[{product_id:'1357',judge_account_id:'102',type:'DD-1',score:'4',status:'2',explanation:'=SUM(1,2) < & >'}]);
   const retryProgress=await open('admin','','progress-forbidden');
@@ -258,6 +281,14 @@ async function downloadCategoryWorkbook(page){
    if(process.env.EDITOR_QA_WORKBOOK)await download.saveAs(process.env.EDITOR_QA_WORKBOOK);
    ballots.set('101',completed);
    ballots.delete('105');
+   const pacingAdmin=await open('admin','','export-pacing');
+   await pacingAdmin.getByRole('button',{name:/Danh sách hồ sơ/}).click();
+   const requestDetails=observedApi.get(pacingAdmin), beforeExport=requestDetails.length;
+   await downloadCategoryWorkbook(pacingAdmin);
+   const exported=requestDetails.slice(beforeExport);
+   assert.deepEqual(exported.map(request=>[request.module,request.profileId]),[['getMark','1357'],['getMark','1358']]);
+   assert(exported[1].time-exported[0].time>=550,'Excel export paces successive profiles');
+   await pacingAdmin.close();
   }
   ballots.delete('102');
   const adminScorer=await open('admin','104','admin-email-only');

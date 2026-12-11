@@ -54,6 +54,7 @@ function renderStep1Categories() {
 
 const editorExcelUrl=new URL('editor-excel.js',document.currentScript.src);
 editorExcelUrl.search=new URL(document.currentScript.src).search;
+const editorExportRequestGapMs=600;
 
 function exportApiCategoryBallots(){
   if(!canSwitchApiJudge()||appState.currentStep!==2)return;
@@ -72,7 +73,7 @@ function exportApiCategoryBallots(){
     const {downloadEditorWorkbook}=await import(editorExcelUrl.href);
     for(const profile of profiles.slice(processed)){
       status.textContent=`Đang tải dữ liệu xuất Excel (${processed}/${profiles.length} hồ sơ)…`;
-      const rows=await requestEditorApi('getMark',{hoso_id:profile.id});
+      const rows=await requestEditorApi('getMark',{hoso_id:profile.id},null,editorExportRequestGapMs);
       if(!Array.isArray(rows)||rows.some(row=>apiId(row?.product_id)!==profile.id||!apiId(row?.judge_account_id)))
         throw Error('API trả dữ liệu phiếu không hợp lệ. Vui lòng thử lại.');
       const byJudge=new Map();
