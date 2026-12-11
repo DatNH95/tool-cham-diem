@@ -4,8 +4,13 @@ const editorApi = {
   session: null,
   judges: [],
   rosterError: '',
+  councilProgress: null,
   viewedJudgeId: '',
   viewedBallot: null,
+  categoryLists: new Map(),
+  ownMarks: null,
+  nextRequestAt: 0,
+  retryRead: null,
   dirty: new Set(),
   busy: false
 };
@@ -13,6 +18,8 @@ const JUDGE_PANEL_DATA = {currentJudgeId:null, judges:[]};
 const registrationLabels = __REGISTRATION_LABELS__;
 const apiId = value => /^\d+$/.test(String(value ?? '')) ? String(value) : '';
 const apiText = value => typeof value === 'string' ? value : '';
+const editorReadCacheMs = 30_000;
+const editorRequestGapMs = 300;
 
 function getApiStorageStatus(profileId, record) {
   if (!editorApi.session?.judgeId) return 'Editor chưa truyền mã BGK để lưu phiếu.';
@@ -25,12 +32,38 @@ async function readEditorJson(response, endpoint, label) {
   if (response.status === 401 || response.status === 403) {
     throw Error(`${label} (${path}) từ chối truy cập (HTTP ${response.status}). Vui lòng đăng nhập lại hoặc liên hệ DEV.`);
   }
+  if (response.status === 429 || response.status >= 500) {
+    const retryAfter = response.headers.get('Retry-After');
+    const waitMs = /^\d+$/.test(retryAfter || '') ? Number(retryAfter) * 1000 : Date.parse(retryAfter) - Date.now();
+    editorApi.nextRequestAt = performance.now() + Math.max(1000, Number.isFinite(waitMs) ? waitMs : 0);
+    throw Error(`${label} đang bận (HTTP ${response.status}). Vui lòng thử lại.`);
+  }
   if (!response.ok) throw Error(`${label} (${path}) trả HTTP ${response.status}. Vui lòng liên hệ DEV.`);
 
   try {
     return await response.json();
-  } catch {
+  } catch (error) {
+    if (error?.name === 'TimeoutError' || error?.name === 'AbortError') throw error;
     throw Error(`${label} (${path}) không trả JSON hợp lệ. Vui lòng liên hệ DEV kiểm tra đường dẫn và quyền truy cập.`);
+  }
+}
+
+async function fetchEditorJson(url, label, timeoutMs, options = {}) {
+  const delay = editorApi.nextRequestAt - performance.now();
+  if (delay > 0) await new Promise(resolve => setTimeout(resolve, delay));
+  try {
+    const response = await fetch(url, {
+      credentials:'same-origin', cache:'no-store', headers:{Accept:'application/json'},
+      signal:AbortSignal.timeout(timeoutMs), ...options
+    });
+    return await readEditorJson(response, url, label);
+  } catch (error) {
+    if (error?.name === 'TimeoutError' || error?.name === 'AbortError')
+      throw Error(`${label} phản hồi quá lâu. Vui lòng thử lại.`);
+    if (error?.name === 'TypeError') throw Error(`Không kết nối được ${label}. Vui lòng thử lại.`);
+    throw error;
+  } finally {
+    editorApi.nextRequestAt = Math.max(editorApi.nextRequestAt, performance.now() + editorRequestGapMs);
   }
 }
 
@@ -69,34 +102,45 @@ async function loadEditorSession() {
   const url = new URL(endpoint, location.href);
   if (url.origin !== location.origin) throw Error('Endpoint phiên Editor phải cùng origin với trang chấm điểm.');
 
-  const response = await fetch(url, {
-    credentials:'same-origin', cache:'no-store', headers:{Accept:'application/json'},
-    signal:AbortSignal.timeout(15000), redirect:'error'
-  });
-  return readEditorJson(response, url, 'API phiên Editor');
+  return fetchEditorJson(url, 'API phiên Editor', 15000, {redirect:'error'});
 }
 
 async function requestEditorApi(module, params={}, form) {
   const url = new URL(editorApi.endpoint, location.href);
   url.searchParams.set('module', module);
   for (const [key,value] of Object.entries(params)) url.searchParams.set(key,value);
-  const response = await fetch(url, {credentials:'same-origin', cache:'no-store', headers:{Accept:'application/json'},
-    signal:AbortSignal.timeout(20000), ...(form ? {method:'POST',body:form,redirect:'error'} : {})});
-  const result = await readEditorJson(response, url, `API ${module}`);
+  const result = await fetchEditorJson(url, `API ${module}`, 20000,
+    form ? {method:'POST',body:form,redirect:'error'} : undefined);
   if (![0,'0'].includes(result?.error)) throw Error('Hệ thống từ chối yêu cầu.');
   return result.data;
 }
 
-async function runEditorRequest(action) {
+function clearEditorApiStatus() {
+  editorApi.retryRead = null;
+  document.getElementById('editor-api-status').textContent = '';
+  document.getElementById('editor-api-retry').hidden = true;
+}
+
+async function runEditorRequest(action, retryable = true) {
   if(editorApi.busy)return;
   editorApi.busy=true;
   const app=document.getElementById('appStepContainer');
   const status=document.getElementById('editor-api-status');
+  clearEditorApiStatus();
   app.inert=true;
   status.textContent='Đang kết nối hệ thống…';
+  const slowNotice=setTimeout(()=>{
+    status.textContent='Partner phản hồi chậm. Tool đang chờ dữ liệu…';
+  },4500);
   try {await action();status.textContent='';}
-  catch(error){status.textContent=error instanceof Error?error.message:'Không thể kết nối hệ thống.';}
-  finally{app.inert=false;editorApi.busy=false;}
+  catch(error){
+    status.textContent=error instanceof Error?error.message:'Không thể kết nối hệ thống.';
+    if(retryable){
+      editorApi.retryRead=action;
+      document.getElementById('editor-api-retry').hidden=false;
+    }
+  }
+  finally{clearTimeout(slowNotice);app.inert=false;editorApi.busy=false;}
 }
 
 function mapEditorProfile(row,category) {
@@ -163,16 +207,44 @@ function isEditorAdminPreview(){
   return canSwitchApiJudge()&&Boolean(editorApi.viewedJudgeId||!editorApi.session.judgeId);
 }
 function getProfileSubmittedJudgeNames(){return [];}
+async function readApiCouncilProgress(category, profileId){
+  try {
+    const rows=await requestEditorApi('getMark',{hoso_id:profileId});
+    if(!Array.isArray(rows))throw Error('API trả dữ liệu phiếu không hợp lệ.');
+    const judgeIds=new Set(rows.filter(row=>apiId(row.product_id)===profileId)
+      .map(row=>apiId(row.judge_account_id)).filter(Boolean));
+    const states=new Map();
+    for(const judgeId of judgeIds){
+      try {states.set(judgeId,readApiBallot(rows,category,profileId,judgeId).status);}
+      catch {states.set(judgeId,'unknown');}
+    }
+    return {profileId,states};
+  } catch {
+    return {profileId,states:null};
+  }
+}
+function retryApiCouncilProgress(){
+  if(!canSwitchApiJudge()||appState.currentStep!==3)return;
+  return runEditorRequest(async()=>{
+    const {category,profile}=editorCurrent();
+    editorApi.councilProgress=await readApiCouncilProgress(category,profile.id);
+    renderAll();
+  });
+}
 function renderJudgePanel(profile){
   const t=escapeHtml;
   const admin = isEditorAdminPreview();
   const currentJudgeId = editorApi.session.judgeId;
   const name = admin ? editorApi.judges.find(j => j.id === editorApi.viewedJudgeId)?.name : editorApi.session.name;
   const owner = name || (admin ? 'Chưa chọn BGK để xem phiếu' : 'Editor chưa truyền mã BGK đang đăng nhập');
+  const showProgress=canSwitchApiJudge();
+  const states=editorApi.councilProgress?.profileId===profile.id?editorApi.councilProgress.states:null;
+  const stateLabels={completed:'Đã chấm',draft:'Bản nháp',unscored:'Chưa chấm',unknown:'Chưa xác định'};
   const roster = editorApi.judges.map(judge => {
     const own = !admin && judge.id === currentJudgeId;
     const initials = judge.name.split(/\s+/).slice(-2).map(part => part[0]).join('').toUpperCase();
-    return `<li class="${own?'is-current-judge':''}"><span class="judge-council-avatar" aria-hidden="true">${t(initials)}</span><div><strong>${t(judge.name)}${own?'<small>Bạn</small>':''}</strong></div></li>`;
+    const state=states?(states.get(judge.id)||'unscored'):'unknown';
+    return `<li class="${own?'is-current-judge':''}"><span class="judge-council-avatar" aria-hidden="true">${t(initials)}</span><div><strong>${t(judge.name)}${own?'<small>Bạn</small>':''}</strong>${showProgress?`<span class="judge-council-state${state==='completed'?' is-submitted':''}">${stateLabels[state]}</span>`:''}</div></li>`;
   }).join('');
   const rosterDetails = roster
     ? `<details class="judge-council-details" data-workspace-detail="council"><summary>Xem danh sách ${editorApi.judges.length} BGK</summary><ul class="judge-council-roster">${roster}</ul></details>`
@@ -182,6 +254,7 @@ function renderJudgePanel(profile){
     : rosterDetails;
   return `<section class="judge-council" aria-labelledby="judge-council-title"><div class="judge-council-heading"><div><h2 id="judge-council-title">Hội đồng chấm hồ sơ</h2><p>${t(profile.code)} · Phiếu riêng cho từng BGK</p></div></div>
     ${rosterStatus}
+    ${showProgress&&roster&&!editorApi.rosterError&&!states?'<div class="judge-council-note" role="status"><p>Không tải được trạng thái chấm của hồ sơ.</p><button type="button" class="editor-secondary" onclick="retryApiCouncilProgress()">Thử tải lại trạng thái</button></div>':''}
     ${canSwitchApiJudge()&&!currentJudgeId?'<p class="judge-council-note">Phiên Admin chưa có mã BGK. Partner cần cấp mã BGK cho tài khoản này để chấm phiếu cá nhân.</p>':''}
     <div class="judge-council-owner"><span>${admin?'Đang xem phiếu của':'Người chấm phiếu này'}</span><strong>${t(owner)}</strong>
     ${canSwitchApiJudge()?'<label>Chuyển BGK <select onchange="selectApiJudge(this.value)"><option value="">'+(currentJudgeId?'Phiếu của tôi':'Chọn BGK')+'</option>'+editorApi.judges.filter(j=>j.id!==currentJudgeId).map(j=>`<option value="${j.id}" ${j.id===editorApi.viewedJudgeId?'selected':''}>${t(j.name)}</option>`).join('')+'</select></label>':''}</div></section>`;
@@ -234,45 +307,50 @@ const apiRender=renderAll;
 renderAll=function(){if(editorApi.session)apiRender();};
 const apiGoToStep=goToStep;
 const apiOpenProfile=openProfileForScoring;
-goToStep=function(step){if(!editorApi.busy)apiGoToStep(step);};
+const apiSelectCategory=selectCategory;
+goToStep=function(step){
+  if(editorApi.busy)return;
+  clearEditorApiStatus();
+  apiGoToStep(step);
+};
+selectCategory=function(id){
+  if(editorApi.busy)return;
+  clearEditorApiStatus();
+  apiSelectCategory(id);
+};
 
 async function loadApiCategoryProfiles(category) {
+  const cached = editorApi.categoryLists.get(category.id);
+  if (cached && performance.now() - cached.loadedAt < editorReadCacheMs) return cached.profiles;
   const rows = await requestEditorApi('getListHoSo', {hangmuc_id:category.id});
   if (!Array.isArray(rows)) throw Error('Danh sách hồ sơ không hợp lệ.');
-  return rows.map(row => mapEditorProfile(row,category));
+  const profiles = rows.map(row => mapEditorProfile(row,category));
+  editorApi.categoryLists.set(category.id, {profiles,loadedAt:performance.now()});
+  return profiles;
 }
 
-async function loadApiCategoryCounts(categories, judgeId) {
-  for (let i = 0; i < categories.length; i += 4) {
-    await Promise.all(categories.slice(i,i+4).map(async category => {
-      try {
-        PROFILES_BY_CATEGORY[category.id] = await loadApiCategoryProfiles(category);
-      } catch {
-        // An absent list is unknown. Selecting this category retries the request.
-      }
-    }));
-  }
-  if (!judgeId) return;
-  try {
-    const marks = await requestEditorApi('getMark',{bgk_id:judgeId});
-    for (const category of categories) {
-      for (const profile of PROFILES_BY_CATEGORY[category.id] || []) {
-        appState.evaluations[profile.id] = readApiBallot(marks,category,profile.id,judgeId);
-      }
-    }
-  } catch {
-    // Opening the category retries loading the judge's ballots.
-  }
+async function loadOwnApiMarks(judgeId) {
+  const cached = editorApi.ownMarks;
+  if (cached?.judgeId === judgeId && performance.now() - cached.loadedAt < editorReadCacheMs) return cached.rows;
+  const rows = await requestEditorApi('getMark',{bgk_id:judgeId});
+  if (!Array.isArray(rows)) throw Error('API trả dữ liệu phiếu không hợp lệ.');
+  editorApi.ownMarks = {judgeId,rows,loadedAt:performance.now()};
+  return rows;
 }
 async function showApiCategoryProfiles(){
     const category=getCategoryById(appState.selectedCategoryId);
     const mapped=await loadApiCategoryProfiles(category);
     const judgeId=editorApi.session.judgeId;
-    if(judgeId){
-      const marks=await requestEditorApi('getMark',{bgk_id:judgeId});
-      const ballots=mapped.filter(p=>!editorApi.dirty.has(p.id))
-        .map(p=>[p.id,readApiBallot(marks,category,p.id,judgeId)]);
-      Object.assign(appState.evaluations,Object.fromEntries(ballots));
+    if(judgeId&&mapped.length){
+      const marks=await loadOwnApiMarks(judgeId);
+      try {
+        const ballots=mapped.filter(p=>!editorApi.dirty.has(p.id))
+          .map(p=>[p.id,readApiBallot(marks,category,p.id,judgeId)]);
+        Object.assign(appState.evaluations,Object.fromEntries(ballots));
+      } catch (error) {
+        editorApi.ownMarks=null;
+        throw error;
+      }
     }
     PROFILES_BY_CATEGORY[category.id]=mapped;
     appState.selectedProfileId=mapped[0]?.id||null;
@@ -287,12 +365,15 @@ async function showApiProfile(id){
     try{
       const detail=mapEditorProfile(await requestEditorApi('getDetailHoSo',{id}),category);
       if(detail.id!==id)throw Error('API trả sai hồ sơ.');
-      const judgeId=isEditorAdminPreview()?editorApi.viewedJudgeId:editorApi.session.judgeId;
-      if(judgeId&&(isEditorAdminPreview()||!editorApi.dirty.has(id))){
-        const ballot=readApiBallot(await requestEditorApi('getMark',{hoso_id:id,bgk_id:judgeId}),category,id,judgeId);
-        if(isEditorAdminPreview())editorApi.viewedBallot=ballot;
+      const adminPreview=isEditorAdminPreview();
+      const judgeId=adminPreview?editorApi.viewedJudgeId:editorApi.session.judgeId;
+      if(judgeId&&(adminPreview||!editorApi.dirty.has(id))){
+        const rows=await requestEditorApi('getMark',{hoso_id:id,bgk_id:judgeId});
+        const ballot=readApiBallot(rows,category,id,judgeId);
+        if(adminPreview)editorApi.viewedBallot=ballot;
         else appState.evaluations[id]=ballot;
       }
+      editorApi.councilProgress=canSwitchApiJudge()?await readApiCouncilProgress(category,id):null;
       profiles[index]=detail;
       apiOpenProfile(id);
     }catch(error){renderAll();throw error;}
@@ -319,20 +400,22 @@ function saveApiBallot(final){
     body.set('arrComment['+c.code+']',record.notes[c.code]||'');
   }
   return runEditorRequest(async()=>{
+    editorApi.ownMarks=null;
     await requestEditorApi('chamDiemHoSo',{},body);
     record.status=final?'completed':'draft';
     editorApi.dirty.delete(profile.id);
+    const progress=editorApi.councilProgress;
+    if(progress?.profileId===profile.id)progress.states?.set(editorApi.session.judgeId,record.status);
     if(final)apiGoToStep(4);
+    else if(progress?.states)renderAll();
     else updateEditorSummary();
-  });
+  }, false);
 }
 saveEditorDraft=()=>saveApiBallot(false);
 submitProfileEvaluation=()=>saveApiBallot(true);
 
-window.addEventListener('DOMContentLoaded',()=>{
-  const app=document.getElementById('appStepContainer');
-  app.insertAdjacentHTML('beforebegin','<p id="editor-api-status" role="status" aria-live="polite"></p>');
-  runEditorRequest(async()=>{
+async function startEditor(){
+  if(!editorApi.session){
     const session = await loadEditorSession();
     if (!session || typeof session !== 'object' || Array.isArray(session)) {
       throw Error('API phiên Editor không trả thông tin tài khoản hợp lệ.');
@@ -357,9 +440,17 @@ window.addEventListener('DOMContentLoaded',()=>{
       : rosterName||sessionName||(judgeId?'BGK '+judgeId:'');
     JUDGE_PANEL_DATA.judges=judgeId?[{id:judgeId,name:judgeName}]:[];
     editorApi.session={judgeId,name:judgeName,canViewJudgeBallots:admin};
-    await loadApiCategoryCounts(supported,judgeId);
     updateEditorHeaderAccount(session,judgeName);
     renderAll();
-    if(typeof openHandoffEntry==='function')await openHandoffEntry();
+  }
+  if(typeof openHandoffEntry==='function')await openHandoffEntry();
+}
+
+window.addEventListener('DOMContentLoaded',()=>{
+  const app=document.getElementById('appStepContainer');
+  app.insertAdjacentHTML('beforebegin','<div class="editor-api-feedback"><p id="editor-api-status" role="status" aria-live="polite"></p><button type="button" class="editor-secondary" id="editor-api-retry" hidden>↻ Thử lại</button></div>');
+  document.getElementById('editor-api-retry').addEventListener('click',()=>{
+    if(editorApi.retryRead)void runEditorRequest(editorApi.retryRead);
   });
+  void runEditorRequest(startEditor);
 });

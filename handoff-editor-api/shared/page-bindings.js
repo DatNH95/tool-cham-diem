@@ -33,7 +33,7 @@ function renderStep1Categories() {
             <span class="shrink-0 text-[11px] font-medium px-2 py-0.5 rounded-full ${
               scoredCount > 0 ? 'bg-teal-100 text-teal-800' : 'bg-slate-100 text-slate-500'
             }">
-              ${Object.hasOwn(PROFILES_BY_CATEGORY,cat.id)?`${scoredCount}/${profiles.length} hồ sơ`:'Chưa tải được'}
+              ${Object.hasOwn(PROFILES_BY_CATEGORY,cat.id)?`${scoredCount}/${profiles.length} hồ sơ`:'Mở để tải hồ sơ'}
             </span>
           </button>
         `;
@@ -52,6 +52,56 @@ function renderStep1Categories() {
   });
     }
 
+const editorExcelUrl=new URL('editor-excel.js',document.currentScript.src);
+editorExcelUrl.search=new URL(document.currentScript.src).search;
+
+function exportApiCategoryBallots(){
+  if(!canSwitchApiJudge()||appState.currentStep!==2)return;
+  const category=getCategoryById(appState.selectedCategoryId);
+  const profiles=PROFILES_BY_CATEGORY[category.id]||[];
+  if(!profiles.length)return;
+  const criteria=category.criteria.map(criterion=>criterion.code);
+  const names=new Map(editorApi.judges.map(judge=>[judge.id,judge.name]));
+  const summary=[['Mã hồ sơ','Tên hồ sơ','Mã BGK','Tên BGK','Trạng thái phiếu',...criteria,'Điểm cá nhân /100']];
+  const raw=[['Mã hồ sơ','Tên hồ sơ','Mã BGK','Tên BGK','Mã tiêu chí','Điểm','Giải trình','Trạng thái API','Cập nhật (Unix)']];
+  let processed=0;
+  return runEditorRequest(async()=>{
+    const status=document.getElementById('editor-api-status');
+    const {downloadEditorWorkbook}=await import(editorExcelUrl.href);
+    for(const profile of profiles.slice(processed)){
+      status.textContent=`Đang tải dữ liệu xuất Excel (${processed}/${profiles.length} hồ sơ)…`;
+      const rows=await requestEditorApi('getMark',{hoso_id:profile.id});
+      if(!Array.isArray(rows)||rows.some(row=>apiId(row?.product_id)!==profile.id||!apiId(row?.judge_account_id)))
+        throw Error('API trả dữ liệu phiếu không hợp lệ. Vui lòng thử lại.');
+      const byJudge=new Map();
+      for(const row of rows){
+        const judgeId=apiId(row.judge_account_id);
+        if(!byJudge.has(judgeId))byJudge.set(judgeId,[]);
+        byJudge.get(judgeId).push(row);
+      }
+      for(const [judgeId,marks] of byJudge){
+        const identity=[profile.code,profile.title,judgeId,names.get(judgeId)||''];
+        try{
+          const ballot=readApiBallot(marks,category,profile.id,judgeId);
+          const completed=ballot.status==='completed';
+          const label=completed?'Đã chấm':ballot.status==='draft'?'Bản nháp':'Cần đối soát';
+          const total=completed?computeJudgeScore(category,ballot).score100:null;
+          summary.push([...identity,label,...criteria.map(code=>ballot.scores[code]),total]);
+        }catch{
+          summary.push([...identity,'Cần đối soát']);
+        }
+        for(const row of marks){
+          const score=Number(row.score);
+          raw.push([...identity,row.type,Number.isInteger(score)&&score>=1&&score<=5?score:row.score,
+            row.explanation,row.status,row.utime]);
+        }
+      }
+      processed++;
+    }
+    await downloadEditorWorkbook(`travel-awards-${category.id}.xlsx`,summary,raw);
+  });
+}
+
 renderStep2Profiles=function(){
   const category=getCategoryById(appState.selectedCategoryId),profiles=PROFILES_BY_CATEGORY[category.id]||[],t=editorText;
   const completed=profiles.filter(p=>isEditorBallotCompleted(category,p.id)).length;
@@ -60,6 +110,7 @@ renderStep2Profiles=function(){
     categoryName: t(category.name),
     completed: completed,
     total: profiles.length,
+    exportButton: canSwitchApiJudge()&&profiles.length?'<button type="button" class="editor-secondary" onclick="exportApiCategoryBallots()">Xuất Excel</button>':'',
     emptyState: profiles.length?"":'<p class="editor-help">Chưa có hồ sơ trong hạng mục.</p>',
     profileCards: profiles.map(p=>{
     const record=appState.evaluations[p.id],score=computeJudgeScore(category,record),done=isEditorBallotCompleted(category,p.id);

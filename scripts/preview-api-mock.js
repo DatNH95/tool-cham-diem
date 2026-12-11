@@ -35,7 +35,7 @@ async function previewFetch(resource, options={}){
     case 'getMark':{
       const judge=q.get('bgk_id');
       if(previewRole==='bgk'&&judge!=='101')return new Response(null,{status:403});
-      const rows=ballots[judge]||[];
+      const rows=judge?(ballots[judge]||[]):Object.values(ballots).flat();
       return ok(rows.filter(row=>!q.has('hoso_id')||q.get('hoso_id')===row.product_id));
     }
     case 'chamDiemHoSo':{

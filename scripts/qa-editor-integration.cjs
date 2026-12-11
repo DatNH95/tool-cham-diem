@@ -1,6 +1,7 @@
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const path=require('node:path');
+const {performance}=require('node:perf_hooks');
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
 const handoff=process.argv.includes('--handoff');
 const root=path.resolve(handoff?'handoff-editor-api':'tmp/editor-integration');
@@ -23,6 +24,9 @@ const codes=['DD-1','DD-2','DD-3','DD-4','DD-5'];
     delete session.judgeId;
    }
    const apiRequests=[];
+   const apiRequestTimes=[];
+   let progressReads=0;
+   let marksUnavailableAt;
    page.on('pageerror',e=>pageErrors.push(e.message));
    await page.route('https://editor.test/**',async route=>{
     const url=new URL(route.request().url()),q=url.searchParams,module=q.get('module');
@@ -36,6 +40,7 @@ const codes=['DD-1','DD-2','DD-3','DD-4','DD-5'];
     if(module){
      assert.equal(url.pathname,'/api/travel_award.php');
      apiRequests.push(module);
+     apiRequestTimes.push(performance.now());
     }
     if(module==='getListHangMuc'&&mode==='non-json-api')return route.fulfill({body:'#IP:example',contentType:'text/plain'});
     if(module==='getListHangMuc')return send({'tru-cot':{'tru-cot-1':'Điểm đến du lịch của năm <2026>'}});
@@ -50,6 +55,19 @@ const codes=['DD-1','DD-2','DD-3','DD-4','DD-5'];
     if(module==='getMark'){
      const id=q.get('bgk_id');
      assert(role==='admin'||id===judgeId);
+     if(mode==='read-retry'&&!q.has('hoso_id')){
+      if(marksUnavailableAt===undefined){
+       marksUnavailableAt=performance.now();
+       return route.fulfill({status:503,headers:{'Retry-After':'1'}});
+      }
+      assert(performance.now()-marksUnavailableAt>=950,'Retry waits for Partner');
+     }
+     if(id===null){
+      assert.equal(q.get('hoso_id'),'1357');
+      progressReads++;
+      if(mode==='progress-forbidden'&&progressReads===1)return route.fulfill({status:403});
+      return send(Array.from(ballots.values()).flat());
+     }
      return send(ballots.get(id)||[]);
     }
     if(module==='chamDiemHoSo'){
@@ -102,11 +120,28 @@ const codes=['DD-1','DD-2','DD-3','DD-4','DD-5'];
    }
    await page.getByRole('button',{name:/Điểm đến du lịch của năm/}).first().waitFor();
    assert(await page.getByText('Điểm đến du lịch của năm <2026>',{exact:true}).count());
+   assert.deepEqual(apiRequests,['getListHangMuc','getListBGK']);
    if(handoff&&mode==='unconfigured'){
     await page.getByText('0/1 hoàn tất',{exact:true}).waitFor();
-    await page.getByText('0/1 hồ sơ',{exact:true}).waitFor();
+    await page.getByText('Mở để tải hồ sơ',{exact:true}).waitFor();
    }
-   await page.evaluate(()=>proceedFromStep1());
+   await page.getByRole('button',{name:'Tiếp tục →',exact:true}).click();
+   if(mode==='read-retry'){
+    const retry=page.getByRole('button',{name:/Thử lại/});
+    await page.getByText(/API getMark đang bận \(HTTP 503\)/).waitFor();
+    await retry.click();
+    await page.getByRole('button',{name:/Mở phiếu chấm/}).first().waitFor();
+    assert.deepEqual(apiRequests,['getListHangMuc','getListBGK','getListHoSo','getMark','getMark']);
+    assert(apiRequestTimes.slice(1).every((time,index)=>time-apiRequestTimes[index]>=250),'Partner calls are paced');
+    assert(await retry.isHidden());
+    await page.evaluate(()=>goToStep(1));
+    await page.getByRole('button',{name:'Tiếp tục →',exact:true}).click();
+    await page.getByRole('button',{name:/Mở phiếu chấm/}).first().waitFor();
+    assert.equal(apiRequests.length,5,'Reopening a category reuses recent reads');
+    await page.close();
+    return;
+   }
+   if(handoff&&role==='bgk')assert.equal(await page.getByRole('button',{name:'Xuất Excel',exact:true}).count(),0);
    await page.getByRole('button',{name:/Mở phiếu chấm|Xem lại phiếu|Tiếp tục chấm/}).first().click();
    await page.getByText('Mô tả hồ sơ',{exact:true}).waitFor();
    assert.equal(await page.getByText('excluded@example.com').count(),0);
@@ -132,7 +167,7 @@ const codes=['DD-1','DD-2','DD-3','DD-4','DD-5'];
    assert.equal(await page.locator('.judge-council-roster li').count(),2);
    assert.equal(await page.getByText('excluded-judge@example.com').count(),0);
    if(mode==='unconfigured'){
-    assert.deepEqual(apiRequests,['getListHangMuc','getListBGK','getListHoSo','getListHoSo','getDetailHoSo']);
+    assert.deepEqual(apiRequests,['getListHangMuc','getListBGK','getListHoSo','getDetailHoSo']);
     await page.getByText('Editor chưa truyền mã BGK đang đăng nhập',{exact:true}).waitFor();
     await page.getByRole('button',{name:'Lưu nháp',exact:true}).click();
     await page.locator('#toastMessage').getByText('Editor chưa truyền mã BGK để lưu phiếu.',{exact:true}).waitFor();
@@ -146,10 +181,12 @@ const codes=['DD-1','DD-2','DD-3','DD-4','DD-5'];
   await open('bgk','101','non-json-session');
   await open('bgk','101','non-json-api');
   if(handoff)await open('bgk','101','stale-page');
+  await open('bgk','101','read-retry');
   await open('bgk','103','roster-forbidden');
   const first=await open('bgk','101');
   assert.equal(await first.locator('.travel-account-name').textContent(),'BGK 101');
   assert.equal(await first.getByLabel('Chuyển BGK').count(),0);
+  assert.equal(await first.locator('.judge-council-state').count(),0);
   for(const code of codes)await first.evaluate(code=>selectCriterionScore(code,4),code);
   await first.locator('[data-editor-criterion="DD-1"]').click();
   await first.locator('#editor-reason-input').fill('Ghi chú kiểm thử');
@@ -159,6 +196,7 @@ const codes=['DD-1','DD-2','DD-3','DD-4','DD-5'];
   assert.equal(ballots.get('101')[0].status,'2');
   await first.locator('#editor-complete').click();
   await first.getByText('Hệ thống từ chối yêu cầu.',{exact:true}).waitFor();
+  assert(await first.locator('#editor-api-retry').isHidden());
   assert.equal(await first.locator('#editor-reason-input').inputValue(),'Ghi chú kiểm thử');
   await first.locator('#editor-complete').click();
   await first.getByText('Đã lưu phiếu vào hệ thống.',{exact:true}).waitFor();
@@ -168,6 +206,7 @@ const codes=['DD-1','DD-2','DD-3','DD-4','DD-5'];
   const reopened=await open('bgk','101');
   assert(await reopened.locator('[data-score="4"]').isDisabled());
   const admin=await open('admin','','endpoint');
+  assert.deepEqual(await admin.locator('.judge-council-state').allTextContents(),['Đã chấm','Chưa chấm']);
   await admin.locator('.travel-account summary').click();
   assert.equal(await admin.locator('.travel-account-name').innerText(),'admin.test');
   assert.equal(await admin.locator('.travel-account-role').innerText(),'Admin');
@@ -177,6 +216,30 @@ const codes=['DD-1','DD-2','DD-3','DD-4','DD-5'];
   await admin.getByLabel('Chuyển BGK').selectOption('102');
   await admin.getByText('BGK này chưa có điểm cho hồ sơ.',{exact:true}).waitFor();
   assert.equal(await admin.locator('#editor-complete').count(),0);
+  ballots.set('102',[{product_id:'1357',judge_account_id:'102',type:'DD-1',score:'4',status:'2',explanation:'=SUM(1,2) < & >'}]);
+  const retryProgress=await open('admin','','progress-forbidden');
+  assert.deepEqual(await retryProgress.locator('.judge-council-state').allTextContents(),['Chưa xác định','Chưa xác định']);
+  await retryProgress.getByRole('button',{name:'Thử tải lại trạng thái'}).click();
+  await retryProgress.getByText('Bản nháp',{exact:true}).waitFor();
+  assert.deepEqual(await retryProgress.locator('.judge-council-state').allTextContents(),['Đã chấm','Bản nháp']);
+  await retryProgress.close();
+  if(handoff){
+   await admin.getByRole('button',{name:/Danh sách hồ sơ/}).click();
+   const downloadReady=admin.waitForEvent('download');
+   await admin.getByRole('button',{name:'Xuất Excel',exact:true}).click();
+   const download=await downloadReady;
+   assert.equal(download.suggestedFilename(),'travel-awards-tru-cot-1.xlsx');
+   const zipModule=fs.readFileSync(path.join(root,'shared/jszip.js'));
+   const {default:JSZip}=await import('data:text/javascript;base64,'+zipModule.toString('base64'));
+   const workbook=await JSZip.loadAsync(fs.readFileSync(await download.path()),{checkCRC32:true});
+   const summary=await workbook.file('xl/worksheets/sheet1.xml').async('string');
+   const raw=await workbook.file('xl/worksheets/sheet2.xml').async('string');
+   assert.match(summary,/>Đã chấm<.*<v>80<\/v>/);
+   assert.match(summary,/>Bản nháp<.*<v>4<\/v><\/c><c\/><c\/><c\/><c\/><c\/>/);
+   assert.match(raw,/<c t="inlineStr"><is><t xml:space="preserve">=SUM\(1,2\) &lt; &amp; &gt;<\/t>/);
+   assert.doesNotMatch(raw,/<f[ >]/);
+  }
+  ballots.delete('102');
   const adminScorer=await open('admin','104','endpoint');
   for(const code of codes)await adminScorer.evaluate(code=>selectCriterionScore(code,4),code);
   await adminScorer.locator('[data-editor-criterion="DD-1"]').click();
