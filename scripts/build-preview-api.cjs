@@ -9,7 +9,7 @@ for(const file of fs.readdirSync(path.join(__dirname,'editor-page-templates'))){
     .replace('Đã lưu phiếu vào hệ thống.','Đã lưu phiếu mẫu trong tab này.');
   fs.writeFileSync(path.join(output,'pages',file),markup);
 }
-for(const file of ['page-templates.js','page-bindings.js','editor-shell.js']){
+for(const file of ['page-templates.js','page-bindings.js','editor-shell.js','editor-excel.js','jszip.js','jszip.LICENSE.txt']){
   fs.copyFileSync(path.join(input,'shared',file),path.join(output,'shared',file));
 }
 const html=fs.readFileSync(path.join(input,'index.html'),'utf8')
@@ -23,7 +23,7 @@ fs.writeFileSync(path.join(output,'index.html'),html.replace(/^[ \t]+(?=\r?$)/gm
 const mock=fs.readFileSync('scripts/preview-api-mock.js','utf8');
 const adapter=fs.readFileSync(path.join(input,'shared','editor-api.js'),'utf8').replace(/\bawait fetch\(/g,'await previewFetch(')
   .replace('Đã lưu nháp vào hệ thống.','Đã lưu nháp mẫu trong tab này.')
- .replace("  runEditorRequest(async()=>{\n    const session = await loadEditorSession();", "  if(previewSignedOut){\n    setTravelHeaderAccount('Đã đăng xuất khỏi bản preview');\n    document.getElementById('editor-api-status').textContent='Chọn vai trò ở trên để vào lại.';\n    return;\n  }\n  runEditorRequest(async()=>{\n    const session = await loadEditorSession();");
+ .replace('  void runEditorRequest(startEditor);', "  if(previewSignedOut){\n    setTravelHeaderAccount('Đã đăng xuất khỏi bản preview');\n    document.getElementById('editor-api-status').textContent='Chọn vai trò ở trên để vào lại.';\n    return;\n  }\n  void runEditorRequest(startEditor);");
 fs.writeFileSync(path.join(output,'shared','editor-api.js'),mock+'\n'+adapter);
 const workspace=fs.readFileSync(path.join(input,'shared','editor-workspace.js'),'utf8')
  .replace('Đã lưu phiếu vào hệ thống.','Đã lưu phiếu mẫu trong tab này.');

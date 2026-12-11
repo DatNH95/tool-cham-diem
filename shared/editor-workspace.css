@@ -92,3 +92,7 @@
   }
   .judge-council-owner select { width: 100%; min-height: 44px; }
 }
+.editor-api-feedback{display:flex;flex-wrap:wrap;align-items:center;gap:8px;color:#526a77;font-size:13px}
+.editor-api-feedback:has(#editor-api-status:not(:empty)){margin-bottom:12px}
+#editor-api-retry[hidden]{display:none}
+.editor-profile-list-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
