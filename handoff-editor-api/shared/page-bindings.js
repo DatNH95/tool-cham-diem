@@ -89,7 +89,7 @@ function exportApiCategoryBallots(){
         try{
           const ballot=readApiBallot(marks,category,profile.id,judgeId);
           const completed=ballot.status==='completed';
-          const label=completed?'Đã chấm':ballot.status==='draft'?'Bản nháp':'Cần đối soát';
+          const label=completed?'Đã chấm':ballot.status==='draft'?'Bản nháp':'Chưa chấm';
           const total=completed?computeJudgeScore(category,ballot).score100:null;
           summary.push([...identity,label,...criteria.map(code=>ballot.scores[code]),total,explanations||null]);
         }catch{

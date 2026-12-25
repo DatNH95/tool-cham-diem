@@ -242,6 +242,13 @@ function paceEditorRequests(gapMs) {
   try {localStorage.setItem(editorRequestDeadlineKey, String(editorApi.nextRequestAt));} catch {}
 }
 
+async function waitForEditorRequestDeadline() {
+  let remainingMs;
+  while ((remainingMs = editorRequestDeadline() - Date.now()) > 0) {
+    await new Promise(resolve => setTimeout(resolve, Math.min(30_000, remainingMs)));
+  }
+}
+
 function getApiStorageStatus(profileId, record) {
   if (!editorApi.session?.judgeId) return 'Editor chưa truyền mã BGK để lưu phiếu.';
   if (editorApi.dirty.has(profileId)) return 'Có thay đổi chưa lưu vào hệ thống.';
@@ -271,9 +278,7 @@ async function readEditorJson(response, endpoint, label) {
 
 async function fetchEditorJson(url, label, timeoutMs, options = {}, gapMs = editorRequestGapMs) {
   async function send() {
-    while (Date.now() < editorRequestDeadline()) {
-      await new Promise(resolve => setTimeout(resolve, Math.min(30_000, editorRequestDeadline() - Date.now())));
-    }
+    await waitForEditorRequestDeadline();
     try {
       const response = await fetch(url, {
         credentials:'same-origin', cache:'no-store', headers:{Accept:'application/json'},
@@ -289,7 +294,16 @@ async function fetchEditorJson(url, label, timeoutMs, options = {}, gapMs = edit
       paceEditorRequests(gapMs);
     }
   }
-  return navigator.locks?.request ? navigator.locks.request(editorRequestLock, send) : send();
+  if (!navigator.locks?.request) return send();
+  return new Promise((resolve, reject) => {
+    navigator.locks.request(editorRequestLock, async () => {
+      try { resolve(await send()); }
+      catch (error) { reject(error); }
+      // The response can reach the UI immediately, but the lock must cover the
+      // cooldown because localStorage changes may arrive late in another tab.
+      await waitForEditorRequestDeadline();
+    }).catch(reject);
+  });
 }
 
 function getAdminAccountName(session) {
@@ -412,6 +426,8 @@ function readApiBallot(rows,category,profileId,judgeId) {
     if(apiId(row.product_id)!==profileId||apiId(row.judge_account_id)!==judgeId)continue;
     const code=row.type;
     if(!category.criteria.some(c=>c.code===code))continue;
+    // Partner resets a criterion by returning zero; it carries no score or note.
+    if(row.score===0||row.score==='0')continue;
     const score=Number(row.score);
     if(seen.has(code)||!Number.isInteger(score)||score<1||score>5||!['1','2'].includes(String(row.status)))
       throw Error('API trả điểm, trạng thái hoặc tiêu chí trùng không hợp lệ.');

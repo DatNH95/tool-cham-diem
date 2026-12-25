@@ -2,7 +2,7 @@ const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/st
 const html=fs.readFileSync('index.html','utf8');
 const inline=[...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m=>m[1]);
 inline.forEach(s=>new vm.Script(s));
-assert.equal(crypto.createHash('sha256').update(inline.join('\n')).digest('hex'),'a3efeb78cd26d9ae1e6475a5d2b806659280f900459de7d37c5c7e1c41443f4e','Original source must remain traceable');
+assert.equal(crypto.createHash('sha256').update(inline.join('\n').replace(/\r\n/g,'\n')).digest('hex'),'a3efeb78cd26d9ae1e6475a5d2b806659280f900459de7d37c5c7e1c41443f4e','Original source must remain traceable');
 assert.equal(html.split('id="stepIndicatorBar"').length-1,1);
 assert(!/className=|<Link|<Container|showEventSponsorship|homePrefix/.test(html));
 for(const m of html.matchAll(/(?:src|href)="((?:assets|shared)\/[^"#]+)"/g))assert(fs.existsSync(m[1]),m[1]);
