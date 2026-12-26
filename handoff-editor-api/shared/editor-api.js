@@ -421,16 +421,25 @@ function readApiBallot(rows,category,profileId,judgeId) {
   ballot.profileId=profileId;
   ballot.judgeName=editorApi.session?.name;
   const seen=new Set();
+  const cleared=new Set();
   let submitted=true;
   for(const row of rows){
     if(apiId(row.product_id)!==profileId||apiId(row.judge_account_id)!==judgeId)continue;
     const code=row.type;
     if(!category.criteria.some(c=>c.code===code))continue;
-    // Partner resets a criterion by returning zero; it carries no score or note.
-    if(row.score===0||row.score==='0')continue;
-    const score=Number(row.score);
-    if(seen.has(code)||!Number.isInteger(score)||score<1||score>5||!['1','2'].includes(String(row.status)))
-      throw Error('API trả điểm, trạng thái hoặc tiêu chí trùng không hợp lệ.');
+    const rawScore=row.score;
+    const score=typeof rawScore==='number'||typeof rawScore==='string'?Number(rawScore):NaN;
+    if(seen.has(code))throw Error(`API trả trùng tiêu chí ${code} của phiếu.`);
+    // Partner can clear a stored score to zero, a decimal zero, null or an empty string.
+    if(rawScore===null||score===0){
+      cleared.add(code);
+      continue;
+    }
+    if(cleared.has(code))throw Error(`API trả điểm và dữ liệu reset cùng tiêu chí ${code}.`);
+    if(!Number.isInteger(score)||score<1||score>5)
+      throw Error(`API trả điểm không hợp lệ cho tiêu chí ${code}.`);
+    if(!['1','2'].includes(String(row.status)))
+      throw Error(`API trả trạng thái không hợp lệ cho tiêu chí ${code}.`);
     seen.add(code);
     ballot.scores[code]=score;
     ballot.notes[code]=apiText(row.explanation);
@@ -666,6 +675,13 @@ function saveApiBallot(final){
   return runEditorRequest(async()=>{
     editorApi.ownMarks=null;
     await requestEditorApi('chamDiemHoSo',{},body);
+    if(final){
+      // A successful POST alone does not prove the submitted ballot was persisted.
+      const confirmed=await loadApiProfileBallot(category,profile.id,editorApi.session.judgeId,null);
+      if(confirmed.status!=='completed'||criteria.some(c=>confirmed.scores[c.code]!==record.scores[c.code]))
+        throw Error('Partner chưa xác nhận đủ điểm của phiếu sau khi gửi. Điểm đang nhập vẫn còn, vui lòng liên hệ BTC/DEV kiểm tra.');
+      Object.assign(record,confirmed);
+    }
     record.status=final?'completed':'draft';
     editorApi.dirty.delete(profile.id);
     const progress=editorApi.councilProgress;

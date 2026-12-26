@@ -45,6 +45,7 @@ async function downloadCategoryWorkbook(page){
    observedApi.set(page,requestDetails);
    let progressReads=0;
    let marksUnavailableAt;
+   let finalSaves=0;
    page.on('pageerror',e=>pageErrors.push(e.message));
    await page.route('https://editor.test/**',async route=>{
     const url=new URL(route.request().url()),q=url.searchParams,module=q.get('module');
@@ -105,7 +106,14 @@ async function downloadCategoryWorkbook(page){
      assert.deepEqual(form.getAll('arrType[]'),codes);
      assert.equal(form.get('arrComment[DD-1]'),'Ghi chú kiểm thử');
      if(form.get('status')==='1'&&fail&&mode!=='roster-forbidden'){fail=false;return send(null,1);}
-     ballots.set(judgeId,codes.map(type=>({product_id:'1357',judge_account_id:judgeId,type,score:form.get('arrMark['+type+']'),explanation:form.get('arrComment['+type+']'),status:form.get('status')})));
+     const saved=codes.map(type=>({product_id:'1357',judge_account_id:judgeId,type,score:form.get('arrMark['+type+']'),explanation:form.get('arrComment['+type+']'),status:form.get('status')}));
+     if(mode==='unconfirmed-save'&&form.get('status')==='1'){
+      finalSaves++;
+      if(finalSaves===1)return send(null);
+      if(finalSaves===2)saved.forEach(row=>{row.status='2';});
+      if(finalSaves===3)saved[0].score='3';
+     }
+     ballots.set(judgeId,saved);
      return send(null);
     }
     if(url.pathname==='/travel-awards/index'){
@@ -237,6 +245,25 @@ async function downloadCategoryWorkbook(page){
   assert.equal(await first.locator('#editor-reason-input').inputValue(),'Ghi chú kiểm thử');
   await first.locator('#editor-complete').click();
   await first.getByText('Đã lưu phiếu vào hệ thống.',{exact:true}).waitFor();
+  // Partner can report a successful POST while marks remain absent, draft or mismatched.
+  const unconfirmed=await open('bgk','106','unconfirmed-save');
+  for(const code of codes)await unconfirmed.evaluate(code=>selectCriterionScore(code,4),code);
+  await unconfirmed.locator('[data-editor-criterion="DD-1"]').click();
+  await unconfirmed.locator('#editor-reason-input').fill('Ghi chú kiểm thử');
+  for(let attempt=0;attempt<3;attempt++){
+   await unconfirmed.locator('#editor-complete').click();
+   await unconfirmed.getByText(/Partner chưa xác nhận đủ điểm của phiếu/).waitFor();
+   assert.equal(await unconfirmed.getByRole('heading',{name:'Đã hoàn tất phiếu chấm'}).count(),0);
+   assert.equal(await unconfirmed.locator('#editor-reason-input').inputValue(),'Ghi chú kiểm thử');
+   assert(await unconfirmed.locator('#editor-complete').isEnabled());
+  }
+  await unconfirmed.locator('#editor-complete').click();
+  await unconfirmed.getByText('Đã lưu phiếu vào hệ thống.',{exact:true}).waitFor();
+  const completionCalls=observedApi.get(unconfirmed).filter(request=>request.module==='chamDiemHoSo'||request.module==='getMark'&&request.profileId==='1357');
+  assert.deepEqual(completionCalls.slice(-8).map(request=>request.module),Array.from({length:4},()=>['chamDiemHoSo','getMark']).flat());
+  assert(ballots.get('106').every(row=>row.status==='1'&&row.score==='4'));
+  ballots.delete('106');
+  await unconfirmed.close();
   const second=await open('bgk','102','id-only');
   assert.equal(await second.locator('.judge-council-owner strong').innerText(),'BGK 102');
   assert.equal(await second.locator('[aria-pressed="true"][data-score]').count(),0);
@@ -255,8 +282,51 @@ async function downloadCategoryWorkbook(page){
   await admin.getByText('BGK này chưa có điểm cho hồ sơ.',{exact:true}).waitFor();
   assert(observedApi.get(admin).some(request=>request.module==='getMark'&&request.judgeId==='102'));
   assert.equal(await admin.locator('#editor-complete').count(),0);
+  const completedRows=ballots.get('101');
+  const resetScores=[0,'0','0.0','0.00','0.0000',' 0.00 ',null,'','  '];
+  const resetStatuses=['1','2','0',0,null,'',undefined];
+  const resetRow={...completedRows[0],score:'0.00'};
+  const readCases=[
+   ...resetScores.flatMap(score=>resetStatuses.map(status=>({
+    name:`Reset ${JSON.stringify(score)}, status ${String(status)}`,
+    rows:completedRows.map(row=>({...row,score,status})),expected:{status:'unscored',scores:{},notes:{}}
+   }))),
+   {name:'Deleted rows',rows:[],expected:{status:'unscored',scores:{},notes:{}}},
+   {name:'Repeated cleared rows',rows:[resetRow,resetRow],expected:{status:'unscored',scores:{},notes:{}}},
+   {name:'Partial reset',rows:[completedRows[0],{...completedRows[1],score:null}],expected:{status:'draft',scores:{'DD-1':4},notes:{'DD-1':'Ghi chú kiểm thử'}}},
+   {name:'Other judge and profile isolated',rows:[{...completedRows[0],judge_account_id:'102'},{...completedRows[1],product_id:'1358'},resetRow],expected:{status:'unscored',scores:{},notes:{}}},
+   ...[undefined,true,false,'invalid',-1,6,3.5].map(score=>({name:`Invalid score ${String(score)}`,rows:[{...completedRows[0],score}],expected:{status:'invalid'}})),
+   {name:'Invalid status with live score',rows:[{...completedRows[0],status:'0'}],expected:{status:'invalid'}},
+   {name:'Duplicate live score',rows:[completedRows[0],completedRows[0]],expected:{status:'invalid'}},
+   {name:'Conflicting live and reset rows',rows:[completedRows[0],resetRow],expected:{status:'invalid'}},
+   {name:'Conflicting reset and live rows',rows:[resetRow,completedRows[0]],expected:{status:'invalid'}},
+   {name:'Malformed marks response',rows:null,expected:{status:'invalid'}}
+  ];
+  const parsed=await admin.evaluate(cases=>cases.map(({rows})=>{
+   try{
+    const {status,scores,notes}=readApiBallot(rows,getCategoryById('tru-cot-1'),'1357','101');
+    return {status,scores,notes};
+   }catch{return {status:'invalid'};}
+  }),readCases);
+  readCases.forEach(({name,expected},index)=>assert.deepEqual(parsed[index],expected,name));
+  const scoringUrl='https://editor.test/travel-awards/pages/cham-diem.html?hangmuc_id=tru-cot-1&hoso_id=1357';
+  if(handoff){
+   await reopened.goto(scoringUrl);
+   await reopened.locator('[data-score="4"]').waitFor();
+   assert(await reopened.locator('[data-score="4"]').isDisabled());
+  }
   // Simulate Partner resetting an already completed ballot without deleting its rows.
-  ballots.set('101',ballots.get('101').map((row,index)=>({...row,score:index%2?0:'0'})));
+  const mixedResetScores=[0,'0.00',null,'',' 0.00 '];
+  ballots.set('101',completedRows.map((row,index)=>({...row,score:mixedResetScores[index],status:resetStatuses[index]})));
+  if(handoff){
+   await reopened.reload();
+   await reopened.locator('[data-score="4"]').waitFor();
+   assert(await reopened.locator('[data-score="4"]').isEnabled());
+   assert.equal(await reopened.locator('[aria-pressed="true"][data-score]').count(),0);
+   await reopened.goto(scoringUrl.replace('cham-diem.html','hoan-tat.html'));
+   await reopened.getByText('Phiếu này chưa hoàn tất.',{exact:true}).waitFor();
+   assert.equal(await reopened.getByRole('heading',{name:'Đã hoàn tất phiếu chấm'}).count(),0);
+  }
   const resetAdmin=await open('admin','','endpoint');
   assert.deepEqual(await resetAdmin.locator('.judge-council-state').allTextContents(),['Chưa chấm','Chưa chấm']);
   await resetAdmin.getByLabel('Chuyển BGK').selectOption('101');
@@ -281,7 +351,8 @@ async function downloadCategoryWorkbook(page){
   await resetJudge.close();
   ballots.set('102',[
    {product_id:'1357',judge_account_id:'102',type:'DD-1',score:'4',status:'2',explanation:'=SUM(1,2) < & >'},
-   {product_id:'1357',judge_account_id:'102',type:'DD-2',score:0,status:'1',explanation:'Nội dung cũ đã reset'}
+   {product_id:'1357',judge_account_id:'102',type:'DD-2',score:'0.00',status:'1',explanation:'Nội dung cũ đã reset'},
+   {product_id:'1357',judge_account_id:'102',type:'DD-3',score:null,status:'0',explanation:'Nội dung cũ đã reset'}
   ]);
   const retryProgress=await open('admin','','progress-forbidden');
   assert.deepEqual(await retryProgress.locator('.judge-council-state').allTextContents(),['Chưa xác định','Chưa xác định']);
@@ -293,6 +364,15 @@ async function downloadCategoryWorkbook(page){
   await retryProgress.locator('.editor-admin-ballot').getByText('=SUM(1,2) < & >',{exact:true}).waitFor();
   assert.equal(await retryProgress.getByText('Nội dung cũ đã reset',{exact:true}).count(),0);
   await retryProgress.close();
+  const partialJudge=await open('bgk','102','id-only');
+  await partialJudge.locator('[data-editor-criterion="DD-1"]').click();
+  assert.equal(await partialJudge.locator('[data-score="4"]').getAttribute('aria-pressed'),'true');
+  assert.equal(await partialJudge.locator('#editor-reason-input').inputValue(),'=SUM(1,2) < & >');
+  await partialJudge.locator('[data-editor-criterion="DD-2"]').click();
+  assert.equal(await partialJudge.locator('[aria-pressed="true"][data-score]').count(),0);
+  assert(await partialJudge.locator('[data-score="4"]').isEnabled());
+  assert.equal(await partialJudge.locator('#editor-reason-input').count(),0);
+  await partialJudge.close();
   if(handoff){
    const completed=ballots.get('101');
    ballots.set('101',completed.map((row,index)=>index<2?{
