@@ -451,7 +451,11 @@ function readApiBallot(rows,category,profileId,judgeId) {
 
 async function loadApiJudgeRoster(){
   try{
-    const roster=await requestEditorApi('getListBGK');
+    let roster=await requestEditorApi('getListBGK');
+    // PHP may encode a filtered array with missing indexes as a JSON object.
+    if(!Array.isArray(roster)&&roster&&typeof roster==='object'&&Object.keys(roster).every(key=>/^\d+$/.test(key))){
+      roster=Object.values(roster);
+    }
     if(!Array.isArray(roster))throw Error('API getListBGK trả danh sách sai định dạng.');
     editorApi.judges=roster.filter(j=>apiId(j.userid)&&String(j.status)==='1')
       .map(j=>({id:apiId(j.userid),name:[apiText(j.firstname).trim(),apiText(j.lastname).trim()].filter(Boolean).join(' ')||'BGK '+apiId(j.userid)}));

@@ -72,7 +72,8 @@ async function downloadCategoryWorkbook(page){
     if(module==='getListHangMuc')return send({'tru-cot':{'tru-cot-1':'Điểm đến du lịch của năm <2026>'}});
     if(module==='getListBGK'){
      if(mode==='roster-forbidden'&&apiRequests.filter(module=>module==='getListBGK').length===1)return route.fulfill({status:403});
-     return send(['101','102'].map(userid=>({userid,status:'1',firstname:'BGK',lastname:userid,email:'excluded-judge@example.com'})));
+     const roster=['101','102'].map(userid=>({userid,status:'1',firstname:'BGK',lastname:userid,email:'excluded-judge@example.com'}));
+     return send(mode==='sparse-roster'?{0:roster[0],10:roster[1]}:roster);
     }
     if(module==='getListHoSo'||module==='getDetailHoSo'){
      const row={id:'1357',category_code:'tru-cot-1',nomination_name:'Hồ sơ &quot;kiểm thử&quot; &#38; &#x110;'};
@@ -282,6 +283,12 @@ async function downloadCategoryWorkbook(page){
   await admin.getByText('BGK này chưa có điểm cho hồ sơ.',{exact:true}).waitFor();
   assert(observedApi.get(admin).some(request=>request.module==='getMark'&&request.judgeId==='102'));
   assert.equal(await admin.locator('#editor-complete').count(),0);
+  const sparseAdmin=await open('admin','','sparse-roster');
+  assert.deepEqual(await sparseAdmin.locator('.judge-council-roster strong').allTextContents(),['BGK 101','BGK 102']);
+  assert.deepEqual(await sparseAdmin.locator('.judge-council-state').allTextContents(),['Đã chấm','Chưa chấm']);
+  await sparseAdmin.getByLabel('Chuyển BGK').selectOption('101');
+  await sparseAdmin.getByText('Đã hoàn tất · 80.0/100',{exact:true}).waitFor();
+  await sparseAdmin.close();
   const completedRows=ballots.get('101');
   const resetScores=[0,'0','0.0','0.00','0.0000',' 0.00 ',null,'','  '];
   const resetStatuses=['1','2','0',0,null,'',undefined];
